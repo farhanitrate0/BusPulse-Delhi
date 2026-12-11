@@ -34,6 +34,8 @@ def main():
     a = ap.parse_args()
     config.ensure_dirs()
     g = gtfs_mod.load()
+    if config.U4_HOLIDAY == "exclude":     # U4 experiment flag BUSPULSE_HOLIDAY=exclude (off = shipped behaviour)
+        a.days = [d for d in a.days if f"{config.YEAR}-{config.MONTH:02d}-{d:02d}" not in config.HOLIDAYS]
     files = seg_files(a.days)
     if not files:
         sys.exit(f"no segment files for days {a.days} in {config.SEG_DIR}")
@@ -68,6 +70,13 @@ def main():
     FROM s JOIN b USING ({keys}) GROUP BY {keys}"""
     seg_hour = con.execute(q.format(keys="ca, cb, dt, h")).fetch_df()
     seg_all = con.execute(q.format(keys="ca, cb")).fetch_df()
+    if config.U4_SLOT30 and config.U4_SLOT30 != "linear":   # BUSPULSE_SLOT30 slot modes: half-hour table
+        con.execute("ALTER TABLE s ADD COLUMN q INTEGER")
+        con.execute(f"UPDATE s SET q = CAST(floor(((dep_a + {config.IST_OFFSET_S}) % 86400) / 1800) AS INTEGER) % 48")
+        sq = con.execute(q.format(keys="ca, cb, dt, q")).fetch_df()
+        sq[["ca", "cb", "dt", "q", "n", "n_dwell", "run_mean", "dwell_mean"]].to_parquet(
+            config.MODEL_DIR / "seg_half.parquet", index=False)
+        print(f"U4 half-hour cells: {len(sq):,} (n >= 5: {(sq.n >= 5).sum():,})")
     # city hourly factor: observed run / segment all-hours median → typical slowdown by daytype-hour
     city = con.execute("""
         SELECT dt, h, count(*) AS n, median(run / m) AS factor,
@@ -134,6 +143,8 @@ def main():
     print(f"GPS headway cells (route × stop × daytype × hour): {len(gw):,}; "
           f"median wait {gw.wait_s.median()/60 if len(gw) else float('nan'):.1f} min, "
           f"bunched (<2 min apart) {100*gw.bunched_share.mean() if len(gw) else 0:.1f}% of arrivals")
+    if config.SPARSE_CLUSTER:   # experiment, default off (BUSPULSE_SPARSE_CLUSTER=10)
+        seg_hour = sparse_cluster_adjust(seg_hour, seg_all, city, config.SPARSE_CLUSTER)
     seg_hour.to_parquet(config.MODEL_DIR / "seg_hour.parquet", index=False)
     seg_all.to_parquet(config.MODEL_DIR / "seg_all.parquet", index=False)
     city.to_parquet(config.MODEL_DIR / "city_hour.parquet", index=False)
@@ -163,6 +174,23 @@ def main():
     from app.calibration import calibrate
     from app.traveltime import TravelTimeModel
     tt = TravelTimeModel(g)
+    tt.pair_hist = None                # U6: calibrations below are fitted on the model alone
+    if config.BIAS_CALIB:              # experiment flag BUSPULSE_BIAS_CALIB=1 (off = shipped behaviour)
+        from app.calibration import fit_bias, load_bias
+        b = fit_bias(tt, used[-7:])
+        tt.bias = load_bias()
+        print(f"\nbias calibration on {b['n']} training chains: by length {b['by_n']}; "
+              f"by daytype_bucket {b['by_dt_bucket']}")
+    if config.U4_DOW or config.U4_RAIN:  # U4 experiment flags BUSPULSE_DOW / BUSPULSE_RAIN (fitted on the hourly model)
+        from app.u4time import fit_u4, load_u4
+        print(f"\nU4 weekday x hour / rain factors: {fit_u4(tt, used)}")
+        tt.u4 = load_u4()
+    if config.ROUTE_FACTOR:            # experiment flag BUSPULSE_ROUTE_FACTOR=1 (off = shipped behaviour)
+        from app.calibration import fit_route_factor, load_route_factor
+        rf = fit_route_factor(tt, used)
+        tt.route_factor = load_route_factor()
+        print(f"\nroute x boarding stop x daytype x hour factors (U3): {rf}; "
+              f"{(config.MODEL_DIR / 'route_factor.npz').stat().st_size / 1e6:.1f} MB")
     cal = calibrate(tt, used[-7:])
     print(f"\ncalibration ratios actual/predicted (q10..q90) on {cal['n']} training chains:")
     for b, q in cal["by_bucket"].items():
@@ -180,6 +208,102 @@ def main():
         for b, q in rc["by_bucket"].items():
             print(f"  {b:8s} {q}")
         print(f"wait factors (real ÷ predicted): {pc['wait']}")
+    if config.PAIR_HIST:               # experiment flag BUSPULSE_PAIR_HIST=1 (off = shipped behaviour)
+        # built after the ride calibration so ride_k stays the model's own (the blend is applied after it)
+        from app.pairhist import build as build_pair_hist
+        print(f"\nwhole-ride pair history (U6): {build_pair_hist(used, g)}")
+
+
+def _city_factor(city):
+    """City hourly factor (3 daytypes x 24 h) with empty hours filled exactly as app/traveltime.py does."""
+    fac = np.full((3, 24), np.nan)
+    fac[city.dt.to_numpy(), city.h.to_numpy()] = city.factor.to_numpy()
+    hrs = np.arange(24)
+    for dt in range(3):
+        row = fac[dt]
+        if np.isnan(row).all():
+            row[:] = np.nanmedian(fac)
+        ok = ~np.isnan(row)
+        row[~ok] = np.interp(hrs[~ok], np.r_[hrs[ok] - 24, hrs[ok], hrs[ok] + 24], np.r_[row[ok], row[ok], row[ok]])
+    return fac
+
+
+def sparse_cluster_adjust(seg_hour, seg_all, city, n_clusters, seed=0):
+    """Experiment (BUSPULSE_SPARSE_CLUSTER=n, default off): sparse stretch-hours borrow a cluster's hourly shape.
+
+    The app shrinks each stretch-hour toward prior = stretch all-hours level x city hourly factor, weight n/(n+K).
+    Here stretches (per daytype) are grouped by k-means on their 24-hour shape (log of observed / prior, row mean
+    removed, only well-observed stretches fit the clusters). Every stretch with at least SPARSE_CLUSTER_MIN_H hours
+    seen is assigned to its nearest cluster on the hours it has, and its prior becomes prior x exp(cluster shape at
+    that hour, re-centred on the hours the stretch was seen). seg_hour values are rewritten so that the app's own
+    shrink lands on the new prior exactly (cell' = cell + K/n x (new prior - old prior)); hours never seen get a row
+    with n=1. Needs the same SHRINK_K at run time."""
+    from sklearn.cluster import KMeans
+    col = "run_mean" if config.STAT == "mean" else "run_med"
+    K = config.SHRINK_K
+    fac = _city_factor(city)
+    sh = seg_hour.merge(seg_all[["ca", "cb", col]].rename(columns={col: "lvl"}), on=["ca", "cb"], how="inner")
+    sh = sh[(sh[col] > 0) & (sh.lvl > 0)].copy()
+    sh["prior"] = sh.lvl.to_numpy() * fac[sh.dt.to_numpy(), sh.h.to_numpy()]
+    sh["res"] = np.log(sh[col] / sh.prior)
+    key = ["ca", "cb", "dt"]
+    R = sh.pivot_table(index=key, columns="h", values="res").reindex(columns=range(24))
+    W = sh.pivot_table(index=key, columns="h", values="n", aggfunc="sum").reindex(index=R.index, columns=range(24))
+    Rv, Wv = R.to_numpy(), np.nan_to_num(W.to_numpy())
+    M = ~np.isnan(Rv)
+    rich = (Wv >= config.MIN_N_HOUR).sum(1) >= 12
+    Xr = Rv[rich] - np.nanmean(Rv[rich], 1, keepdims=True)
+    Xr = np.where(np.isnan(Xr), 0.0, Xr)
+    km = KMeans(n_clusters=n_clusters, n_init=4, random_state=seed).fit(Xr)
+    C = km.cluster_centers_                                   # clusters x 24
+    # nearest cluster on the hours each stretch was seen (both sides re-centred on those hours)
+    ok = M.sum(1) >= config.SPARSE_CLUSTER_MIN_H
+    Rm = np.where(M, Rv, 0.0)
+    cnt = np.maximum(M.sum(1, keepdims=True), 1)
+    rc = Rm - (Rm.sum(1, keepdims=True) / cnt) * M
+    best, bestd = np.zeros(len(Rv), int), np.full(len(Rv), np.inf)
+    for c in range(n_clusters):
+        cc = (C[c][None] - ((C[c][None] * M).sum(1, keepdims=True) / cnt)) * M
+        dd = ((rc - cc) ** 2).sum(1)
+        better = dd < bestd
+        best[better], bestd[better] = c, dd[better]
+    # shape correction re-centred on the stretch's n-weighted seen hours (its all-hours level comes from those)
+    Cs = C[best]
+    wsum = np.maximum(Wv.sum(1, keepdims=True), 1)
+    corr = Cs - (Cs * Wv).sum(1, keepdims=True) / wsum
+    corr[~ok] = 0.0
+    corr = np.clip(corr, -0.5, 0.5)
+    cf = pd.DataFrame(corr, index=R.index, columns=range(24)).stack().rename("corr").reset_index()
+    cf.columns = ["ca", "cb", "dt", "h", "corr"]
+    cf = cf[cf["corr"] != 0]
+    out = seg_hour.merge(cf, on=["ca", "cb", "dt", "h"], how="left")
+    lv = out[["ca", "cb"]].merge(seg_all[["ca", "cb", col]], on=["ca", "cb"], how="left")[col].to_numpy()
+    prior = lv * fac[out.dt.to_numpy(), out.h.to_numpy()]
+    delta = np.nan_to_num(prior * (np.exp(out["corr"].to_numpy()) - 1))
+    n = out.n.to_numpy().astype(float)
+    out[col] = out[col].to_numpy() + K / np.maximum(n, 1) * delta
+    # hours never seen: a row with n=1 whose value makes the shrink land on the new prior
+    have = out.set_index(["ca", "cb", "dt", "h"]).index
+    miss = cf.set_index(["ca", "cb", "dt", "h"])
+    miss = miss[~miss.index.isin(have)].reset_index()
+    miss = miss.merge(seg_all[["ca", "cb", col]].rename(columns={col: "lvl"}), on=["ca", "cb"])
+    p0 = miss.lvl.to_numpy() * fac[miss.dt.to_numpy(), miss.h.to_numpy()]
+    pe = p0 * np.exp(miss["corr"].to_numpy())
+    add = pd.DataFrame({"ca": miss.ca, "cb": miss.cb, "dt": miss.dt, "h": miss.h, "n": 1, "ndays": 1})
+    val = p0 + (1 + K) * (pe - p0)
+    for c in ("run_med", "run_mean"):
+        add[c] = val
+    for c in ("run_p25", "run_p75", "run_p85"):
+        add[c] = pe
+    add["dwell_med"] = add["dwell_mean"] = np.nan
+    add["n_dwell"] = 0
+    add = add.astype({c: out[c].dtype for c in add.columns if c in out.columns and c not in
+                      ("dwell_med", "dwell_mean", "run_med", "run_mean", "run_p25", "run_p75", "run_p85")})
+    out = pd.concat([out.drop(columns="corr"), add[seg_hour.columns]], ignore_index=True)
+    print(f"sparse clusters: {n_clusters} shapes from {int(rich.sum()):,} well-seen stretch-daytypes; "
+          f"{int(ok.sum()):,} of {len(ok):,} assigned; {int((cf['corr'] != 0).sum()):,} hour cells re-primed, "
+          f"{len(add):,} unseen hours added")
+    return out
 
 
 if __name__ == "__main__":

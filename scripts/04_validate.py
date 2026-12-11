@@ -72,6 +72,9 @@ def main():
         pis = np.array([tt.pair(x, y) for x, y in zip(ca, cb)])
         dep_a, arr_b = seg.dep_a.to_numpy(), seg.arr_b.to_numpy()
         dt = int(seg.dt.iloc[0])
+        tt.u4_day = f"{config.YEAR:04d}-{config.MONTH:02d}-{day:02d}"   # U4 weekday / rain factors (flags only)
+        rr =(seg.r.to_numpy() if tt.route_factor is not None or tt.pair_hist is not None
+              else None)                                        # U3 / U6 experiment flags only
         for s, e in wins:
             p = pis[s:e]
             if (p < 0).any():
@@ -80,9 +83,10 @@ def main():
             actual = arr_b[e - 1] - dep_a[s]
             r = {"day": day, "dt": dt, "hour": int(t0 // 3600), "n_stops": e - s, "actual": actual,
                  "dist_km": float(tt.dist[p].sum() / 1000)}
-            r["gps_model"] = tt.chain_time(p, dt, t0)
+            route = None if rr is None else int(rr[s])
+            r["gps_model"] = tt.chain_time(p, dt, t0, route=route)
             tt.live = live
-            r["gps_live"] = tt.chain_time(p, dt, t0, now=t0)
+            r["gps_live"] = tt.chain_time(p, dt, t0, now=t0, route=route)
             tt.live = None
             r["gps_no_hour"] = float(nohour[p, dt].sum() + nohour_dw[p[:-1], dt].sum())
             r["timetable"] = float(tt.sched[p].sum())

@@ -58,3 +58,38 @@ def test_replay_vehicles_interpolates_and_drops_parked_buses():
     later = {v[5] for v in rv.at(1700)}
     assert 1 not in later                                           # stood > 10 min at the stop: parked
     assert rv.at(1050, bbox=(0, 0, 1, 1)) == []
+
+
+def _fake_planner():
+    from types import SimpleNamespace
+    # 5 stops due north, 0.005 deg (~556 m) apart; every stretch 60 s run + 10 s dwell
+    stop_ll = {i: (28.60 + 0.005 * i, 77.20) for i in range(5)}
+    tt = SimpleNamespace(run=lambda pi, dt, t: 60.0, dwell=lambda pi, dt, t: 10.0)
+    pat = [{"name": "R1", "stops": [0, 1, 2, 3, 4]}]
+    return SimpleNamespace(pat=pat, stop_ll=stop_ll, pat_pairs=[[0, 1, 2, 3]], pat_off=[[0, 60, 120, 180, 240]], tt=tt)
+
+
+def test_next_buses_counts_stops_checks_direction_and_catchability():
+    from app.livefeat import next_buses
+    pl = _fake_planner()
+    veh = [[28.6001, 77.2, "R1", 0, True, "a"],     # at stop 0 heading north: 4 stops away
+           [28.6101, 77.2, "R1", 180, True, "b"],   # at stop 2 but heading south (return trip): ignored
+           [28.6151, 77.2, "R1", 0, True, "c"],     # at stop 3 heading north: 1 stop away
+           [28.6151, 77.2, "R9", 0, True, "d"]]     # other route: ignored
+    out = next_buses(pl, veh, 0, 4, 0, 8 * 3600, reach_s=120)
+    assert [b["bus_id"] for b in out] == ["c", "a"]
+    assert out[0]["stops_away"] == 1 and out[0]["eta_s"] == 60 and not out[0]["catchable"]
+    assert out[1]["stops_away"] == 4 and out[1]["eta_s"] == 60 * 4 + 10 * 3 and out[1]["catchable"]
+
+
+def test_congestion_flags_only_slow_stretches_with_enough_buses(monkeypatch):
+    from types import SimpleNamespace
+    from app import livefeat
+    # fake app.gtfs: importing the real one here would bind config before the pipeline tests set it up
+    monkeypatch.setitem(sys.modules, "app.gtfs", SimpleNamespace(pair_paths=lambda: {}))
+    tt = SimpleNamespace(run=lambda pi, dt, t: 100.0, dist=np.array([1000.0, 1000.0, 1000.0]))
+    g = {"pairs": [(0, 1), (1, 2), (2, 0)], "cl_lat": [28.6, 28.61, 28.62], "cl_lon": [77.2, 77.2, 77.2]}
+    feed = SimpleNamespace(snapshot=lambda now: {0: (250.0, 5), 1: (250.0, 2), 2: (150.0, 9)})
+    out = livefeat.congestion(tt, g, feed, 0, 8 * 3600)
+    assert [x["pair"] for x in out] == [0]
+    assert out[0]["ratio"] == 2.5 and out[0]["speed_kmh"] == 14.4

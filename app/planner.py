@@ -14,8 +14,10 @@ from __future__ import annotations
 
 import datetime as _dt
 import math
+import os
 import re
 import sys
+import threading
 from bisect import bisect_left
 from pathlib import Path
 
@@ -24,7 +26,12 @@ from scipy.spatial import cKDTree
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import config  # noqa: E402
+
+# read once: the wait function runs ~300k times per plan and os.environ lookups cost ~9% of it
+_WAIT2 = os.environ.get("BUSPULSE_WAIT2") == "1"
 from app.geo import haversine_m, to_xy  # noqa: E402
+from app.fares import add_fares  # noqa: E402
+from app.access import add_access  # noqa: E402
 from app.gtfs import pair_paths  # noqa: E402
 from app.traveltime import LEVEL_NAMES  # noqa: E402
 
@@ -65,6 +72,9 @@ class Planner:
         cx, cy = to_xy(self.cl_lat, self.cl_lon)
         self.cx, self.cy = np.asarray(cx, dtype=float), np.asarray(cy, dtype=float)
         self.ride_calib = (tt.calib or {}).get("ride")        # set by scripts/02 (app/ridecheck.py)
+        from app.traveltime import WholeRide                  # P2x whole-ride model, None unless BUSPULSE_WHOLE=1
+        self.whole = WholeRide.load()
+        self.whole_keep_k = os.environ.get("BUSPULSE_WHOLE_RIDEK", "1") == "1"   # keep ride_k on top of it?
         self.wait_calib = (tt.calib or {}).get("wait")
         # service area = every GTFS stop (some routes run into Haryana / UP) plus ~2 km
         self.area = (float(self.cl_lat.min()) - 0.02, float(self.cl_lat.max()) + 0.02,
@@ -222,16 +232,67 @@ class Planner:
             return max(float(starts[nxt] - t0), 120.0)
         return None
 
+    # explore/p2x/nextbus (flag BUSPULSE_WAIT_NEXT=1): for a "leave now" plan, the wait at a stop the rider
+    # reaches within NB_REACH_S is the live ETA of the first catchable bus seen upstream, else the usual rule.
+    NB_REACH_S = 900
+    _nb = threading.local()          # per-thread snapshot, set only inside plan() when the flag is on
+
+    def _nb_begin(self, depart):
+        """Takes a snapshot of the live buses for this plan call, only for departures near now with a live feed."""
+        self._nb.ctx = None
+        if os.environ.get("BUSPULSE_WAIT_NEXT") != "1":
+            return
+        try:
+            import time as _time
+            from app import handlers as H
+            from app.livefeat import _base
+            t = _time.time()
+            if not H._is_now(depart, t):
+                return
+            veh, _src, sec = H._now_vehicles(t)
+            if not veh:
+                return
+            vb: dict = {}
+            for v in veh:
+                vb.setdefault(_base(v[2]), []).append(v)
+            self._nb.ctx = {"sec": float(sec), "vb": vb, "src": _src}
+        except Exception:      # a live hiccup must never break planning
+            self._nb.ctx = None
+
+    def _nb_wait(self, p: int, pos: int, t: float, dt: int):
+        ctx = getattr(self._nb, "ctx", None)
+        if ctx is None:
+            return None
+        reach = t - ctx["sec"]
+        if not 0 <= reach <= self.NB_REACH_S:
+            return None
+        from app.livefeat import _base, next_buses
+        vs = ctx["vb"].get(_base(self.pat[p]["name"]))
+        if not vs:
+            return None
+        buses = next_buses(self, vs, p, pos, dt, ctx["sec"], reach, 3)
+        catch = next((b for b in buses if b["catchable"]), None)
+        return None if catch is None else max(0.0, float(catch["eta_s"]) - reach)
+
     def wait(self, p: int, pos: int, t: float, dt: int, info: list | None = None):
         """Expected wait. GPS headways (with bunching) when observed, else the timetable."""
-        tw = self.timetable_wait(p, pos, t, dt)
+        if getattr(self._nb, "ctx", None) is not None:
+            wn = self._nb_wait(p, pos, t, dt)
+            if wn is not None:
+                if info is not None:
+                    info.append({"source": "live next bus", "timetable_s": None, "bunched_pct": None})
+                return min(wn, config.MAX_WAIT_S)
         wc = self.wait_calib
         W = self.pat_gw[p]
         if W is not None:
             h = int(t // 3600) % 24
             g0 = float(W[pos, dt, h])
             if g0 == g0:                                   # observed (not NaN), n >= 6 headways
-                if wc:      # calibrated on real waits of training days (app/ridecheck.py)
+                # the timetable wait is only needed here for the old blend or the info text (it is ~12% of a plan)
+                tw = self.timetable_wait(p, pos, t, dt) if (info is not None or not (_WAIT2 or wc)) else None
+                if _WAIT2:    # BUSPULSE_WAIT2=1 (explore/p1x/wait): plain E[H2]/2E[H], no x1.158
+                    w = g0
+                elif wc:    # calibrated on real waits of training days (app/ridecheck.py)
                     w = g0 * wc["gps"]
                 else:
                     w = g0 if tw is None else min(g0, 2.5 * tw)
@@ -240,6 +301,7 @@ class Planner:
                     info.append({"source": "GPS", "timetable_s": None if tw is None else round(tw),
                                  "bunched_pct": round(100 * gw[2]) if gw else None})
                 return min(w, config.MAX_WAIT_S)
+        tw = self.timetable_wait(p, pos, t, dt)
         if tw is None:
             return None
         if info is not None:
@@ -260,6 +322,7 @@ class Planner:
         use_crowd = self.crowd is not None and mode != "fastest"
         tt = self.tt
         run_l, dwell_l = tt.run_l[dt], tt.dwell_l[dt]
+        smooth = tt.interp_h or tt.run30_l is not None      # BUSPULSE_SLOT30: same time-of-day rule as tt.run()
         live = tt.live if now is not None else None
         # admissible lower bound of the remaining cost from each cluster (straight line at 108 km/h,
         # then the egress walk); every mode weight is >= 1, so cost >= seconds. Prunes the far side of
@@ -300,10 +363,12 @@ class Planner:
                     c = cls[pos]
                     if boarded:
                         pi = prs[pos - 1]
-                        h = int(t // 3600) % 24
-                        run = run_l[h][pi]
-                        if live is not None:
-                            run = live.blend(pi, run, t, now)
+                        if smooth:
+                            run = tt.run(pi, dt, t, now)
+                        else:
+                            run = run_l[int(t // 3600) % 24][pi]
+                            if live is not None:
+                                run = live.blend(pi, run, t, now)
                         m = cf[cl_p[(int(t // 1800) % 48) * cl_n + pos - 1]] if cl_p is not None else cf[0]
                         t_arr = t + run
                         c_arr = cst + run * m
@@ -313,7 +378,7 @@ class Planner:
                             e = egr.get(c)
                             if e is not None and c_arr + e[0] * w_walk < target:
                                 target = c_arr + e[0] * w_walk      # tighten pruning within the round
-                        dw = dwell_l[int(t_arr // 3600) % 24][pi]
+                        dw = tt.dwell(pi, dt, t_arr) if smooth else dwell_l[int(t_arr // 3600) % 24][pi]
                         t = t_arr + dw
                         cst = c_arr + dw * m
                     lab = T_prev.get(c)
@@ -432,11 +497,28 @@ class Planner:
                 sched_total += float(tt.sched[pi])
                 t += run
                 if pos < apos - 1:
-                    t += tt.dwell_l[dt][int(t // 3600) % 24][pi]
-            ride_model = t - t_board
+                    t += tt.dwell(pi, dt, t)
+            raw = t - t_board
+            if self.whole is not None:                           # P2x whole-ride model (BUSPULSE_WHOLE=1)
+                pis = list(prs[bpos:apos])
+                hist = tt.chain_time(pis, dt, t_board, route=self.pat_rint[p]) if now is not None else raw
+                raw = self.whole.adjust(raw, hist, float(tt.sched[pis].sum()), float(tt.dist[pis].sum() / 1000),
+                                        len(pis), t_board % 86400, dt, int(self.pat_rint[p]))
+            ride_model = raw * tt.bias_factor(dt, t_board, apos - bpos,   # 1.0 unless BUSPULSE_BIAS_CALIB
+                                              route=self.pat_rint[p], now=now)  # route/now: U7 v2 only
+            if tt.route_factor is not None:                      # U3 experiment, BUSPULSE_ROUTE_FACTOR=1
+                ride_model *= tt.route_k(self.pat_rint[p], self.pat_cl[p][bpos], dt, t_board)
+            if config.DEC_DRIFT:                                 # experiment flag BUSPULSE_DEC_DRIFT, off by default
+                hb = int(t_board // 3600) % 24
+                ride_model *= config.DEC_DRIFT[0] if 17 <= hb <= 20 else config.DEC_DRIFT[1]
             # whole-ride correction from training days (real rides take longer than the sum of their
             # clean stretches: timing-point stops, jams, poorly detected stops; see app/ridecheck.py)
-            ride = ride_model * self.ride_k(t_board)
+            # kept with XGBoost too: dropping it looked better on Oct whole rides (median 11.25 vs 12.44 %) but made
+            # the real timed trips of 4 Dec much worse (door to door 16.37 -> 18.35 %, bias -17 min); explore/p2x
+            ride = ride_model * (self.ride_k(t_board) if (self.whole is None or self.whole_keep_k) else 1.0)
+            if tt.pair_hist is not None:                         # U6 experiment, BUSPULSE_PAIR_HIST=1
+                ride = tt.pair_hist.blend(ride, self.pat_rint[p], self.pat_cl[p][bpos], self.pat_cl[p][apos],
+                                          dt, t_board)
             t = t_board + ride
             totals["ride_s"] += ride
             worst = max(worst, max(crowd_segs) if crowd_segs else 0)
@@ -474,6 +556,8 @@ class Planner:
         # road path per stretch from GTFS shapes (straight if unknown)
         pp = pair_paths()
         road = [pp.get(int(self.pat_pairs[p][j])) or [poly[j - bpos], poly[j - bpos + 1]] for j in range(bpos, apos)]
+        dist_m = sum(haversine_m(seg[k][0], seg[k][1], seg[k + 1][0], seg[k + 1][1])
+                     for seg in road for k in range(len(seg) - 1))
         lvc =np.bincount(np.asarray(seg_levels, dtype=int), minlength=4)
         main_level = int(np.argmax(lvc))
         crowd = None
@@ -490,7 +574,7 @@ class Planner:
                                                   "lat": poly[0][0], "lon": poly[0][1]},
                 "alight_stop": {"name": self.stop_name[sids[-1]], "stop_id": sids[-1],
                                 "lat": poly[-1][0], "lon": poly[-1][1]},
-                "stops": apos - bpos, "wait_s": round(wait), "depart_s": t_board, "arrive_s": t_alight,
+                "stops": apos - bpos, "distance_m": round(float(dist_m)), "wait_s": round(wait), "depart_s": t_board, "arrive_s": t_alight,
                 "ride_s": round(ride), "timetable_ride_s": round(float(self.pat_off[p][apos] - self.pat_off[p][bpos])),
                 "estimate_source": LEVEL_NAMES[main_level], "estimate_level": main_level,
                 "crowding": crowd, "polyline": poly, "road": road}
@@ -498,6 +582,16 @@ class Planner:
     # ------------------------------------------------------------------ public
     def plan(self, origin: str, dest: str, depart: str | None = None, mode: str = "fastest", n: int = 3,
              live: bool = False) -> dict:
+        if os.environ.get("BUSPULSE_WAIT_NEXT") != "1":
+            return self._plan(origin, dest, depart, mode, n, live)
+        self._nb_begin(depart)
+        try:
+            return self._plan(origin, dest, depart, mode, n, live)
+        finally:
+            self._nb.ctx = None
+
+    def _plan(self, origin: str, dest: str, depart: str | None = None, mode: str = "fastest", n: int = 3,
+              live: bool = False) -> dict:
         if mode not in config.MODES:
             raise PlanError(f"mode must be one of {list(config.MODES)}")
         n = max(1, min(int(n), 5))
@@ -590,7 +684,8 @@ class Planner:
             if len(options) >= n + 2 or (not new and attempt > 1):
                 break
         if not options:
-            return {**base, "options": [], "walk_only": walk_only if direct <= 5000 else None,
+            mo = self._metro(olat, olon, dlat, dlon, t0, dt, date, None)
+            return {**base, "options": [mo] if mo else [], "walk_only": walk_only if direct <= 5000 else None,
                     "warnings": warnings + ["no bus journey found (with up to 2 transfers)"]}
 
         W = config.MODES[mode]
@@ -612,7 +707,7 @@ class Planner:
             day_hours = [(h, v) for h, v in enumerate(prof) if v is not None and 6 <= h <= 22]
             quiet = min(day_hours, key=lambda x: x[1]) if day_hours else None
             busy = max(day_hours, key=lambda x: x[1]) if day_hours else None
-            o = format_option(s, date, t0)
+            o = add_access(add_fares(format_option(s, date, t0)))
             o["range"] = self.reliability(s, t0, date)
             o.update({
                 "rank": rank + 1, "transfers": len(it["legs"]) - 1,
@@ -649,8 +744,32 @@ class Planner:
             better = [x for x in shifts if x["minutes"] > 0 and 0 < x["crowding_level"] < s0["worst_crowd"]]
             if better:
                 base["leave_later"] = better[0]
+        mo = self._metro(olat, olon, dlat, dlon, t0, dt, date, fastest)
+        if mo:
+            mo["rank"] = len(out) + 1
+            out.append(mo)
         return {**base, "options": out, "walk_only": walk_only if direct <= config.DIRECT_WALK_MAX_M else None,
                 "warnings": warnings}
+
+    def _metro(self, olat, olon, dlat, dlon, t0, dt, date, fastest_bus_s):
+        """Metro option (DMRC timetable), shown when there is no bus trip or it is at most 1.5x the fastest bus.
+        Off with BUSPULSE_METRO=0. Always listed after the bus options, so options[0] stays a bus trip."""
+        if os.environ.get("BUSPULSE_METRO", "1") == "0":
+            return None
+        from app.metro import metro_option
+        try:
+            mo = metro_option(olat, olon, dlat, dlon, t0, dt, date, iso_at)
+        except Exception:                    # never let the metro add-on break a bus answer
+            return None
+        if mo is None:
+            return None
+        if fastest_bus_s is not None:
+            if mo["total_min"] * 60 > 1.5 * fastest_bus_s:
+                return None
+            mo["vs_fastest_bus_min"] = round(mo["total_min"] - fastest_bus_s / 60, 1)
+            if mo["vs_fastest_bus_min"] < 0:
+                mo["tags"].append("faster by metro")
+        return mo
 
     def reliability(self, s: dict, t0: float, date: str) -> dict | None:
         """Range from calibrated actual/predicted ride-time ratios (training days only)."""

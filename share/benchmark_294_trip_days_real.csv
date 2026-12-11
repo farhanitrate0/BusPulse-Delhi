@@ -1,0 +1,148 @@
+origin,dest,time,day,google_min,ours_min,timetable_min,ours_ride_min,actual_ride_min,actual_runs,real_door_to_door_min
+Kabul Line,Thana DB Gupta Road,18:50,2026-12-07,51.0,98.9,87.8,55.0,53.0,3,
+Issapur Xing,Uttam Nagar (Najafgarh Road),18:50,2026-12-04,73.0,98.0,85.1,81.3,65.4,1,87.6
+Pandav Nagar,DSIDC Office Bawana / Bawana Indus' Area sec 3,18:55,2026-12-07,88.0,138.7,116.7,89.5,94.8,2,
+Pandav Nagar,DSIDC Office Bawana / Bawana Indus' Area sec 3,18:55,2026-12-08,88.0,138.7,116.7,89.5,95.1,2,124.9
+Hyatt Hotel,Mohan Garden,18:55,2026-12-04,78.0,130.3,104.9,84.8,89.6,2,
+Rohini Sec -25 Deep Vihar,G-7 Narela,18:55,2026-12-04,42.0,75.3,64.6,44.2,32.1,1,73.2
+Samachar Appartments,Swarg Ashram,18:55,2026-12-04,113.0,141.8,116.5,106.7,111.1,3,172.1
+JAIPUR GOLDEN,Rithala Metro Station,18:55,2026-12-07,53.0,96.1,59.7,78.7,73.7,1,89.0
+JAIPUR GOLDEN,Rithala Metro Station,18:55,2026-12-08,53.0,96.1,59.7,78.7,73.4,1,87.0
+Patparganj / Patparganj More,Lajpat Nagar,18:55,2026-12-07,38.0,46.7,48.1,26.5,34.6,3,46.1
+Patparganj / Patparganj More,Lajpat Nagar,18:55,2026-12-08,38.0,46.7,48.1,26.5,25.5,2,39.8
+Swatantra Bharat Mills,ESI Dispensary,18:55,2026-12-08,75.0,109.0,79.7,88.1,80.8,1,
+Geeta Colony Pul / Vijay Ghat,Kikar Wala Chowk,18:55,2026-12-04,46.0,100.5,81.3,46.3,42.7,2,
+Geeta Colony Pul / Vijay Ghat,Kikar Wala Chowk,18:55,2026-12-07,46.0,100.5,81.3,46.3,42.9,3,
+Dharam Kanta,Dallu Pura,18:55,2026-12-04,51.0,69.0,60.8,47.2,56.9,2,90.0
+Dharam Kanta,Dallu Pura,18:55,2026-12-07,51.0,69.0,60.8,47.2,49.2,2,75.2
+Dharam Kanta,Dallu Pura,18:55,2026-12-08,51.0,69.0,60.8,47.2,41.4,1,55.0
+SDM Court Kanjhawala,G-2 Narela,18:55,2026-12-07,58.0,84.5,90.5,33.7,49.5,2,110.9
+Africa Avenue / Sarojini Nagar A Block,Moti Nagar / MOTI NAGAR METRO STATION,18:55,2026-12-04,63.0,86.8,83.4,48.1,75.0,3,102.8
+Africa Avenue / Sarojini Nagar A Block,Moti Nagar / MOTI NAGAR METRO STATION,18:55,2026-12-07,63.0,86.8,83.4,48.1,59.3,3,84.8
+Uppal Hotel,Uttam Nagar Terminal,18:55,2026-12-08,77.0,108.2,101.3,58.8,75.4,3,
+PS Badli,Dr RML Hospital (Kharak Singh Marg),18:55,2026-12-07,67.0,103.6,82.3,82.3,72.8,2,
+Talkatora Stadium Garden,Sarai Rohila (Rohtak Road),18:55,2026-12-04,30.0,76.2,60.2,36.1,33.2,1,54.2
+Talkatora Stadium Garden,Sarai Rohila (Rohtak Road),18:55,2026-12-07,30.0,76.2,60.2,36.1,27.1,1,
+Talkatora Stadium Garden,Sarai Rohila (Rohtak Road),18:55,2026-12-08,30.0,76.2,60.2,36.1,53.8,1,78.5
+MIG Flats Loni Road,Old Secretariat (Postal Account Office),18:55,2026-12-04,35.0,70.0,62.0,40.8,33.9,1,
+Anand Vihar ISBT Main Road,Ber Sarai,18:55,2026-12-07,96.0,122.8,116.9,78.5,74.0,4,101.9
+Anand Vihar ISBT Main Road,Ber Sarai,18:55,2026-12-08,96.0,122.8,116.9,78.5,67.5,7,94.4
+NANGLOI JJ COLONY-2,Shikar Pur Crossing,18:55,2026-12-04,89.0,125.3,117.3,72.7,100.3,2,140.2
+NANGLOI JJ COLONY-2,Shikar Pur Crossing,18:55,2026-12-08,89.0,125.3,117.3,72.7,63.9,2,104.1
+ARADHNA ENCLAVE,Gulab House,18:55,2026-12-07,53.0,73.0,69.4,37.8,46.7,3,85.5
+ARADHNA ENCLAVE,Gulab House,18:55,2026-12-08,53.0,73.0,69.4,37.8,39.0,5,62.8
+Bentax,Shani  Dham Mandir G T Road  / Palla Crossing,18:55,2026-12-04,84.0,121.5,103.1,87.2,157.0,3,195.3
+Bentax,Shani  Dham Mandir G T Road  / Palla Crossing,18:55,2026-12-07,84.0,121.5,103.1,87.2,73.9,5,95.6
+Tilak Bridge,Dwarka Sector 1,19:00,2026-12-07,92.0,111.3,101.7,77.1,74.7,1,
+Nirman Bhawan,JhundPura Village Noida Sec-6 Xing,19:00,2026-12-04,70.0,113.9,94.0,64.7,59.5,5,
+Ram Pura (Rohtak Road),Pitampura RUBlock,19:00,2026-12-04,55.0,59.1,44.2,35.6,64.9,4,89.5
+Ram Pura (Rohtak Road),Pitampura RUBlock,19:00,2026-12-07,55.0,59.1,44.2,35.6,30.8,4,57.8
+Ram Pura (Rohtak Road),Pitampura RUBlock,19:00,2026-12-08,55.0,59.1,44.2,35.6,33.1,4,60.3
+Maharana Pratap Chowk,Patel Chowk,19:00,2026-12-07,29.0,59.0,53.0,30.7,24.9,2,41.6
+Sant Nagar A1,Fire Station,19:00,2026-12-08,83.0,111.5,97.0,67.0,50.6,1,
+Lodhi Road Crossing,Jija Bai Udyogic Sansthan,19:00,2026-12-04,29.0,56.9,53.0,15.0,12.5,1,62.9
+Hans Apartment,DELHI ADMINISTRATION FLATS SINDHORA KHURD,19:00,2026-12-04,74.0,97.8,88.6,44.7,50.1,2,
+Hans Apartment,DELHI ADMINISTRATION FLATS SINDHORA KHURD,19:00,2026-12-07,74.0,97.8,88.6,44.7,47.6,2,
+Shanti Vihar / Law Appartement,Marina,19:00,2026-12-07,55.0,73.9,68.2,31.6,24.6,1,56.6
+Defence Colony (Lajpat Nagar Mtr Stn),Vivek Vihar,19:00,2026-12-04,87.0,102.3,94.5,60.3,83.7,3,122.5
+Defence Colony (Lajpat Nagar Mtr Stn),Vivek Vihar,19:00,2026-12-07,87.0,102.3,94.5,60.3,78.7,5,125.2
+Defence Colony (Lajpat Nagar Mtr Stn),Vivek Vihar,19:00,2026-12-08,87.0,102.3,94.5,60.3,123.3,4,
+Power House Najafgarh,Rajokari Crossing NH8,19:00,2026-12-08,94.0,105.1,106.2,69.7,59.4,5,100.7
+Mayapuri crossing (Ring Road),PS Kamla Market / Vivekanand Marg Crossing,19:00,2026-12-07,49.0,94.6,62.8,72.2,62.1,1,
+Chitra Gupta Road,Noida Sec-10-21,19:00,2026-12-04,78.0,131.0,110.0,80.8,77.4,2,137.6
+Chitra Gupta Road,Noida Sec-10-21,19:00,2026-12-08,78.0,131.0,110.0,80.8,81.5,2,142.7
+Pachim Vihar GH 13/14/ Meera Enclave,Rajendra Place,19:00,2026-12-04,47.0,90.0,73.3,52.6,61.9,1,84.7
+FACULTY OF ART SOUTH CAMPUS,Rohini Sec16 PocketI,19:00,2026-12-07,99.0,148.5,130.2,96.5,107.4,3,
+FACULTY OF ART SOUTH CAMPUS,Rohini Sec16 PocketI,19:00,2026-12-08,99.0,148.5,130.2,96.5,92.2,4,
+Gurudwara Bangla Sahib,Kanti Nagar Extension / Bihari Colony,19:00,2026-12-04,52.0,84.6,67.8,57.6,60.1,3,
+Gurudwara Bangla Sahib,Kanti Nagar Extension / Bihari Colony,19:00,2026-12-07,52.0,84.6,67.8,57.6,63.0,2,84.2
+C Block Vikas Puri Crossing,Nangloi Depot  / Jwala Puri,19:05,2026-12-07,47.0,72.1,60.3,37.8,29.6,2,
+Chander Nagar / Tilak Pul,Rewla Khanpur Crossing,19:05,2026-12-08,55.0,88.6,74.3,58.6,86.3,1,126.5
+Mustafabad,Seelampur / Seelampur Market Zafrabad Road,19:05,2026-12-07,26.0,53.8,46.7,20.1,19.1,1,57.3
+Mustafabad,Seelampur / Seelampur Market Zafrabad Road,19:05,2026-12-08,26.0,53.8,46.7,20.1,16.1,3,38.1
+SherPur / SherPur Chowk SBI ATM / Chandu Nagar,Prem Bari Pull,19:05,2026-12-04,58.0,83.0,68.7,52.6,42.0,2,63.0
+SherPur / SherPur Chowk SBI ATM / Chandu Nagar,Prem Bari Pull,19:05,2026-12-07,58.0,83.0,68.7,52.6,37.4,2,
+Rama Krishna Ashram Marg,Garhi Maidu,19:05,2026-12-07,62.0,91.3,75.4,54.5,46.4,1,92.4
+Ashok Vihar Water Tank,Harsh Vihar,19:05,2026-12-07,33.0,67.8,60.4,19.5,16.4,5,57.3
+Ashok Vihar Water Tank,Harsh Vihar,19:05,2026-12-08,33.0,67.8,60.4,19.5,21.7,3,60.2
+Apollo Hospital,Nehru Vihar Crossing / WAZIRABAD CROSSING,19:05,2026-12-04,81.0,108.6,95.1,84.8,73.8,3,98.6
+Sonia Farm,Bamnoli Firni Road,19:05,2026-12-08,101.0,146.3,133.9,95.7,74.1,3,119.1
+JhulJhuli Check Post / Ghumanhera Crossing,Goyla Dairy Crossing,19:05,2026-12-04,60.0,84.1,82.2,58.6,49.5,5,66.4
+JhulJhuli Check Post / Ghumanhera Crossing,Goyla Dairy Crossing,19:05,2026-12-07,60.0,84.1,82.2,58.6,61.3,4,75.3
+Roop Nagar / Kamla Nagar,Sarai Kale Khan ISBT,19:05,2026-12-04,63.0,98.8,88.4,60.4,52.9,3,
+Roop Nagar / Kamla Nagar,Sarai Kale Khan ISBT,19:05,2026-12-07,63.0,98.8,88.4,60.4,50.0,2,
+Roop Nagar / Kamla Nagar,Sarai Kale Khan ISBT,19:05,2026-12-08,63.0,98.8,88.4,60.4,51.4,2,
+Ashok Nagar E-Block,Balmiki Gandhi Ashram,19:05,2026-12-04,57.0,81.0,70.7,45.4,37.9,2,62.9
+Ashok Nagar E-Block,Balmiki Gandhi Ashram,19:05,2026-12-07,57.0,81.0,70.7,45.4,33.7,2,59.2
+Dev Nagar / Khalsa College,Sant Pura Tilak Nagar,19:05,2026-12-04,45.0,92.0,64.1,60.8,91.7,7,114.7
+Dev Nagar / Khalsa College,Sant Pura Tilak Nagar,19:05,2026-12-07,45.0,92.0,64.1,60.8,51.1,4,
+Shakurpur Village / Shiv Mandir,Anand Parvat Industrial Area,19:05,2026-12-04,16.0,35.7,35.9,13.8,24.9,5,53.3
+Shakurpur Village / Shiv Mandir,Anand Parvat Industrial Area,19:05,2026-12-07,16.0,35.7,35.9,13.8,11.1,9,
+Savitri Cinema,POCHANPUR VILLAGE CROSSING,19:05,2026-12-04,104.0,123.1,131.2,72.7,123.5,3,173.7
+Gamri /  Garhi Maidu,Teen Murti,18:50,2026-12-04,67.0,123.9,104.0,75.1,65.1,3,112.6
+Base Hospital,Ramesh nagar / Basai Darapur / Ramesh Nagar Metro Station,18:55,2026-12-07,51.0,57.7,48.9,26.8,29.3,1,
+Base Hospital,Ramesh nagar / Basai Darapur / Ramesh Nagar Metro Station,18:55,2026-12-08,51.0,57.7,48.9,26.8,24.6,1,67.3
+Khera Dabar Vill / Gorakh Nath Chowk,KASHMIRI COLONY,18:55,2026-12-07,60.0,91.0,85.4,38.0,41.1,2,
+Mangol Pur School (Kanjhawla Road),Ladpur School,19:00,2026-12-04,42.0,84.4,60.6,65.8,52.3,1,
+Mangol Pur School (Kanjhawla Road),Ladpur School,19:00,2026-12-07,42.0,84.4,60.6,65.8,48.9,1,
+Mayur Vihar Ph-1 Metro Station,Seelam Pur / Seelampur Market Zafrabad Road,19:00,2026-12-07,68.0,100.4,90.9,43.5,58.9,6,96.1
+Deep Vihar,Roshnara Bagh,19:05,2026-12-07,73.0,113.5,93.4,72.5,73.1,6,
+JhundPura Village Noida Sec-6 Xing,Anand Vihar ISBT,18:50,2026-12-07,25.0,49.8,44.3,25.6,38.0,1,51.0
+JhundPura Village Noida Sec-6 Xing,Anand Vihar ISBT,18:50,2026-12-08,25.0,49.8,44.3,25.6,27.4,1,54.1
+Mori Gate Terminal,Durga Fakiri Mandir / Chand Bahg /  Bhajanpura (Karawal Nagar Road),18:55,2026-12-07,37.0,49.1,46.0,27.7,82.7,2,99.4
+Vikaspuri Xing,Social works school,19:05,2026-12-04,79.0,115.8,99.1,95.7,96.2,1,102.7
+Base Hospital,KD Block Ashok Vihar,18:50,2026-12-04,76.0,108.6,93.2,62.2,61.5,2,105.2
+Base Hospital,KD Block Ashok Vihar,18:50,2026-12-07,76.0,108.6,93.2,62.2,50.3,2,
+Sarai Kale Khan ISBT Terminal,Kamal Cinema,18:50,2026-12-04,47.0,61.3,53.3,34.2,45.0,2,66.9
+Sarai Kale Khan ISBT Terminal,Kamal Cinema,18:50,2026-12-07,47.0,61.3,53.3,34.2,32.9,2,57.1
+Sarai Kale Khan ISBT Terminal,Kamal Cinema,18:50,2026-12-08,47.0,61.3,53.3,34.2,34.2,2,57.6
+GTK Bypass /  Shaheed Captain Vikram Batra Flyover,Mundka Railway Station,19:05,2026-12-08,68.0,87.8,77.3,66.0,60.1,1,
+Mata Sundari Mor Woman Court DDU Marg,Dharamshila Hospital,19:00,2026-12-08,59.0,75.1,56.0,50.4,46.4,2,65.0
+POCHANPUR VILLAGE CROSSING,Sir Ganga Ram Hospital,19:05,2026-12-08,93.0,117.2,128.7,59.2,50.5,2,
+Chandan Holla,Chirag Dilli /  Chirag Delhi Metro Station :,18:50,2026-12-04,65.0,99.3,81.6,66.0,78.5,3,
+Chandan Holla,Chirag Dilli /  Chirag Delhi Metro Station :,18:50,2026-12-08,65.0,99.3,81.6,66.0,52.8,5,73.1
+Kapashera Border,Ghuman Hera Depot 2,19:00,2026-12-07,94.0,131.9,139.1,88.4,83.5,10,
+Kapashera Border,Ghuman Hera Depot 2,19:00,2026-12-08,94.0,131.9,139.1,88.4,73.3,6,
+Poothkalan More,T Block Mangol Puri,18:55,2026-12-04,39.0,55.8,38.8,34.5,25.9,1,58.4
+Poothkalan More,T Block Mangol Puri,18:55,2026-12-07,39.0,55.8,38.8,34.5,36.2,1,
+Okhla Sabzi Mandi,Okhla Depot IV CWS IIb / Tehkhand Village,19:05,2026-12-07,32.0,51.9,44.9,22.4,30.5,1,52.1
+Rainy Well,Okhla Tank,18:50,2026-12-07,51.0,69.7,65.6,48.8,66.7,3,77.6
+Karala (Kanjhawla Road),Loha Mandi,19:05,2026-12-07,77.0,128.0,105.7,83.8,64.3,6,93.9
+Gagan Cinema Crossing,Manav Chowk,18:55,2026-12-07,76.0,104.5,94.9,70.6,56.7,1,
+PRACHIN MATA MANDIR (TUGHLAQBAD VILLAGE),AGHAPUR VILLAGE,18:50,2026-12-04,80.0,90.9,85.1,55.0,79.7,6,105.1
+PRACHIN MATA MANDIR (TUGHLAQBAD VILLAGE),AGHAPUR VILLAGE,18:50,2026-12-07,80.0,90.9,85.1,55.0,61.5,3,96.7
+PRACHIN MATA MANDIR (TUGHLAQBAD VILLAGE),AGHAPUR VILLAGE,18:50,2026-12-08,80.0,90.9,85.1,55.0,64.4,4,109.4
+TT Post under Pass,Shaheed Bhagat Singh Marg,19:05,2026-12-04,28.0,57.4,50.7,28.6,23.0,3,54.1
+Katwaria Sarai / Bharatkhande Sangeet Vidhyalaya,Videocon Tower,18:50,2026-12-08,68.0,108.3,94.6,61.9,69.3,2,109.4
+Nepz Gate No 2,Hauz Khas Terminal,19:00,2026-12-04,83.0,112.6,115.7,70.8,92.3,2,126.4
+Pashchimi Marg Vasant Vihar,"Dwarka Sec , 6/7, 9/10 Crossing",18:55,2026-12-04,49.0,71.1,65.3,43.6,57.1,1,
+Pashchimi Marg Vasant Vihar,"Dwarka Sec , 6/7, 9/10 Crossing",18:55,2026-12-07,49.0,71.1,65.3,43.6,49.2,1,78.1
+Pashchimi Marg Vasant Vihar,"Dwarka Sec , 6/7, 9/10 Crossing",18:55,2026-12-08,49.0,71.1,65.3,43.6,52.0,1,
+Sector-22 Noida H-Blk.,Mother Dairy,19:00,2026-12-07,40.0,68.3,58.3,35.6,32.5,3,58.6
+Sector-22 Noida H-Blk.,Mother Dairy,19:00,2026-12-08,40.0,68.3,58.3,35.6,41.9,4,67.9
+Sadiq Nagar,Jafrabad / Welcome Zafrabad / seelampur,19:05,2026-12-07,90.0,132.6,117.8,72.2,82.2,2,
+B-1 Janak Puri,Road No44 Crossing / Rajdhani Enclave,18:50,2026-12-04,47.0,79.9,65.2,45.5,52.5,4,75.4
+B-1 Janak Puri,Road No44 Crossing / Rajdhani Enclave,18:50,2026-12-07,47.0,79.9,65.2,45.5,41.9,5,
+CRPF Camp Keshopur,RAJKIYA PRATIBHA VIKAS VIDYALAY,18:55,2026-12-07,51.0,87.3,75.2,42.1,67.1,1,105.5
+CRPF Camp Keshopur,RAJKIYA PRATIBHA VIKAS VIDYALAY,18:55,2026-12-08,51.0,87.3,75.2,42.1,80.7,1,119.1
+Noida Sec-22 Shiv Mandir,Dharam Pura,19:00,2026-12-07,58.0,91.0,79.1,55.5,52.9,3,71.5
+Noida Sec-22 Shiv Mandir,Dharam Pura,19:00,2026-12-08,58.0,91.0,79.1,55.5,62.3,3,79.7
+Pwd Office,Nihal Vihar / Ambika Vihar,19:05,2026-12-07,90.0,124.8,117.8,76.4,61.6,8,
+Bhogal,Maya Puri Depot,18:50,2026-12-08,72.0,106.3,90.1,79.9,63.3,2,92.9
+Moti nagar,Ordinance Depot,19:05,2026-12-08,26.0,42.2,34.5,22.0,21.3,1,35.0
+PNB Geetanjali,Arjun Nagar / GARGI SARVODAYA KANYA VIDYALAYA,19:00,2026-12-04,27.0,53.1,46.7,16.6,18.0,1,63.4
+PNB Geetanjali,Arjun Nagar / GARGI SARVODAYA KANYA VIDYALAYA,19:00,2026-12-07,27.0,53.1,46.7,16.6,15.4,1,55.0
+MMTC / Adhchini Village,Check Post,19:05,2026-12-08,59.0,82.8,72.1,59.4,65.7,1,76.2
+Hyatt Hotel,C8 Keshav Puram,18:50,2026-12-04,74.0,99.3,86.9,69.0,70.7,1,103.5
+Hamdard Nagar / Sangam Vihar,Govindpuri Gali No 5,19:00,2026-12-08,11.0,40.5,31.7,19.5,15.9,1,51.7
+JLN MARG / CIVIC CENTRE,Pitampura ND Block,18:55,2026-12-07,59.0,102.8,71.6,83.7,77.3,1,
+Liberty Cinema,Munirka Flats (Dwarka),19:00,2026-12-07,84.0,133.1,88.4,104.2,87.1,3,
+Rajdhani College,Sec24 Rohini Main Road,18:55,2026-12-08,56.0,87.6,68.5,56.4,59.8,2,88.2
+Gazi Pur Dairy Farm,Rail Bhawan Metro Station / Krishi Bhawan /  Central Secretariat  Metro Station,19:05,2026-12-07,62.0,94.0,85.1,49.0,44.9,5,
+Gazi Pur Dairy Farm,Rail Bhawan Metro Station / Krishi Bhawan /  Central Secretariat  Metro Station,19:05,2026-12-08,62.0,94.0,85.1,49.0,43.5,7,80.1
+Badarpur Village,Sukhdev Vihar/ Modi Floor Mills,18:50,2026-12-04,31.0,38.8,42.3,19.8,16.4,2,32.9
+Sant Nagar Main Market,Faiz Road,18:50,2026-12-04,58.0,103.4,88.6,57.8,69.6,3,94.1
+Sant Nagar Main Market,Faiz Road,18:50,2026-12-07,58.0,103.4,88.6,57.8,52.1,5,
+Gazi Pur Murga Mandi X-ing / NH24 Ghazipur Mandi,Swami Nagar,19:00,2026-12-08,75.0,107.4,105.9,57.6,54.0,9,86.8
+Central School (MCKR),Pusa Road Petrol Pump / Sadhu Vaswani Marg,19:00,2026-12-08,51.0,76.8,60.3,57.2,69.8,2,
+Vijay Park / Kabir Nagar,Dallu Pura,18:55,2026-12-04,54.0,76.6,63.0,66.2,94.5,1,100.7

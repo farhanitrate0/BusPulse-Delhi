@@ -32,6 +32,10 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if u.path in ("/", "/index.html"):
                 return self._send(200, (config.ROOT / "web" / "index.html").read_bytes(), "text/html; charset=utf-8")
+            if u.path in ("/p3", "/p3.html"):
+                return self._send(200, (config.ROOT / "web" / "p3.html").read_bytes(), "text/html; charset=utf-8")
+            if u.path == "/p3_od.js":
+                return self._send(200, (config.ROOT / "web" / "p3_od.js").read_bytes(), "application/javascript")
             if u.path == "/journeys":
                 if "from" not in q or "to" not in q:
                     return self._send(400, {"error": "bad_request", "message": "from and to are required"})
@@ -42,6 +46,8 @@ class Handler(BaseHTTPRequestHandler):
                                             q.get("mode", "fastest")))
             if u.path == "/stops/search":
                 return self._send(*H.stops_search(q.get("q", ""), int(q.get("n", 8))))
+            if u.path == "/live/congestion":
+                return self._send(*H.live_congestion(q.get("min_buses", 3), q.get("ratio", 2.0)))
             if u.path == "/live/vehicles":
                 return self._send(*H.live_vehicles(q.get("at"), q.get("bbox"), q.get("limit", 800)))
             if u.path == "/places/search":

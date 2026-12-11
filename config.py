@@ -14,7 +14,9 @@ GPS_ARCHIVE = RAW_DIR / "delhi-dtc-bus-gtfs-rt-2026-10.7z"
 GPS_DB_DIR = DATA / "gps_db"          # already-extracted (or synthetic) day DBs, used if present
 TMP_DIR = DATA / "tmp"
 SEG_DIR = DATA / "segments"           # per-day segment observations (parquet)
-MODEL_DIR = DATA / "model"            # aggregated model tables + gtfs cache
+# aggregated model tables + gtfs cache; BUSPULSE_MODEL_DIR points the app at another build (e.g. data/model_dec,
+# October + Dec 4-8) without touching data/model
+MODEL_DIR = Path(os.environ.get("BUSPULSE_MODEL_DIR", DATA / "model")).resolve()
 GOOGLE_CSV = DATA / "google_benchmark.csv"
 # generated reports go to docs/ for the real data; any other data folder (tests, synthetic city) writes
 # its reports next to its own data so a test run never overwrites the real results
@@ -58,10 +60,61 @@ MAX_RUN_S = 1800
 
 # ---- model --------------------------------------------------------------
 MIN_N_HOUR = 5                        # obs needed for "segment+hour" confidence
-SHRINK_K = 3.0                        # shrinkage weight toward the prior
+SHRINK_K = float(os.environ.get("BUSPULSE_SHRINK_K", "3.0"))   # shrinkage weight toward the prior
+SPARSE_CLUSTER = int(os.environ.get("BUSPULSE_SPARSE_CLUSTER", "0"))     # build-time: k-means clusters (0 = off)
+SPARSE_CLUSTER_MIN_H = int(os.environ.get("BUSPULSE_SPARSE_CLUSTER_MIN_H", "3"))  # hours seen to join a cluster
 # winsorized mean of run/dwell times: clip to these quantiles per stretch-hour, then average.
 # 15–85 % chosen on the model-selection split (train 1–17, score 18–24 Oct); see docs/EXPERIMENTS.md
 WINSOR_LO, WINSOR_HI = 0.15, 0.85
+if os.environ.get("BUSPULSE_WINSOR"):          # experiment flag, e.g. "0.05,0.95" (build time only)
+    WINSOR_LO, WINSOR_HI = (float(x) for x in os.environ["BUSPULSE_WINSOR"].split(","))
+# experiment flag: multiply chain/ride predictions by a factor (chain length x day type x time of day) fitted
+# for lowest MAPE on training-day chains (app/calibration.py fit_bias). "0" = off (shipped behaviour),
+# "1" = length x day type x time of day, "len" = chain-length factor only
+BIAS_CALIB = os.environ.get("BUSPULSE_BIAS_CALIB", "0")
+BIAS_CALIB = "" if BIAS_CALIB in ("", "0") else BIAS_CALIB
+# experiment flag (U3 route-pair hybrid): multiply a ride / chain by a route x boarding-stop x daytype x hour
+# factor = shrunk mean log(real / stretch-sum) of training-day rides of that route from that stop
+# (app/calibration.py fit_route_factor, model/route_factor.npz). "0" = off (shipped behaviour).
+ROUTE_FACTOR = os.environ.get("BUSPULSE_ROUTE_FACTOR", "0") not in ("", "0")
+ROUTE_FACTOR_K = float(os.environ.get("BUSPULSE_ROUTE_FACTOR_K", "20"))
+# U5 experiment: ride calibration buckets keyed on the leg's boarding hour (as the planner applies them)
+# instead of the trip's requested hour (default ON since T3, 7 Dec; "0" = old behaviour; build time + 11_validate_rides)
+CALIB_BOARD_HOUR = os.environ.get("BUSPULSE_CALIB_BOARD_HOUR", "1") not in ("", "0")
+# experiment flag (9 Dec): October -> December in-bus drift, "evening,other" multipliers (evening = 17-20 h), measured
+# on non-test December days only (Dec 5, 6 evenings; Dec 5, 6, 9 mornings). "" / "0" = off (shipped behaviour).
+_dd = os.environ.get("BUSPULSE_DEC_DRIFT", "0")
+DEC_DRIFT = None if _dd in ("", "0") else tuple(float(x) for x in _dd.split(","))
+# U6 experiment: blend a leg with the training-day whole-ride history of the same (route, board stop, alight
+# stop, daytype, 2-hour bucket) with weight n/(n+K) (app/pairhist.py, model/pair_hist.*.npy). "0" = off (shipped)
+PAIR_HIST = os.environ.get("BUSPULSE_PAIR_HIST", "0") not in ("", "0")
+PAIR_HIST_K = float(os.environ.get("BUSPULSE_PAIR_HIST_K", "3"))           # chosen on the inner split
+PAIR_HIST_MIN_N = int(os.environ.get("BUSPULSE_PAIR_HIST_MIN_N", "3"))     # rides per cell to keep it
+PAIR_HIST_BUSY = int(os.environ.get("BUSPULSE_PAIR_HIST_BUSY", "3"))       # patterns serving a kept stop
+PAIR_HIST_MAX_MB = float(os.environ.get("BUSPULSE_PAIR_HIST_MAX_MB", "0"))  # 0 = no cap (table is mmapped)
+# U4 experiment flags (all default off = shipped behaviour; app/u4time.py):
+#   BUSPULSE_SLOT30   "1" = 30-min slots: per stretch x daytype x half-hour winsorised mean (model/seg_half.parquet)
+#                     shrunk with n/(n+K) toward the hourly value interpolated at the slot centre;
+#                     "interp" = interpolated hourly values only (no half-hour data). The slot advances along the trip.
+#                     "linear" = no slots: hourly run/dwell linearly interpolated between hour centres at the exact
+#                     time each stretch is reached (best U4 variant; chain_time, 04 and the planner: run, dwell and
+#                     RAPTOR). DEFAULT since T3 (7 Dec): December MAPE 15.55 -> 15.41 (v5), whole rides w4 16.9 -> 16.7.
+#                     02_build skips the half-hour table for "linear" (it is not used and filled 56 GB of temp space)
+#   BUSPULSE_DOW      weekday (Mon..Fri) x hour factor on weekday days, relative to all weekdays (model/u4_factors.json)
+#   BUSPULSE_RAIN     rain-intensity (current hour + previous 3 h, Open-Meteo) x time-of-day factor, relative to dry
+#   BUSPULSE_HOLIDAY  "exclude" = drop HOLIDAYS from the training days (they are already Sunday-type by default)
+U4_SLOT30 = os.environ.get("BUSPULSE_SLOT30", "linear")   # T3: linear ON by default; "0" = hourly
+U4_SLOT30 = "" if U4_SLOT30 in ("", "0") else U4_SLOT30
+U4_SLOT30_K = float(os.environ.get("BUSPULSE_SLOT30_K", "6"))
+U4_DOW = os.environ.get("BUSPULSE_DOW", "0") not in ("", "0")
+U4_RAIN = os.environ.get("BUSPULSE_RAIN", "0") not in ("", "0")
+U4_HOLIDAY = os.environ.get("BUSPULSE_HOLIDAY", "0")
+U4_HOLIDAY = "" if U4_HOLIDAY in ("", "0") else U4_HOLIDAY
+WEATHER_JSON = Path(os.environ.get("BUSPULSE_WEATHER",
+                                   ROOT / "EXTRA_DATA" / "weather" / "delhi_hourly_2026-10_2026-12.json"))
+if os.environ.get("BUSPULSE_TEST_DAYS"):      # e.g. "8-14": held-out days for 11_validate_rides on a CV fold
+    _a, _, _b = os.environ["BUSPULSE_TEST_DAYS"].partition("-")
+    TEST_DAYS = list(range(int(_a), int(_b or _a) + 1))
 # GPS waits are only used at stops where the GPS sees at least this share of the route's buses
 # (app/ridecheck.py explains stop detection); elsewhere the timetable headway is used
 MIN_STOP_DETECTION = 0.7

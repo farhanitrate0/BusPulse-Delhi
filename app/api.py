@@ -4,10 +4,10 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from fastapi import FastAPI, Query
+from fastapi import FastAPI, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -81,6 +81,12 @@ def places_search(q: str = Query(..., min_length=1), n: int = Query(8, ge=1, le=
     return _resp(H.places_search(q, n))
 
 
+@app.get("/live/congestion", tags=["live"],
+         summary="Slowdowns detected by buses: stretches where several live buses run far below the usual speed")
+def live_congestion(min_buses: int = Query(3, ge=1, le=20), ratio: float = Query(2.0, ge=1.0, le=10.0)):
+    return _resp(H.live_congestion(min_buses, ratio))
+
+
 @app.get("/live/vehicles", tags=["live"],
          summary="Buses on the map now (GTFS-RT feed, or the replay day at this time of day)")
 def live_vehicles(at: str | None = Query(None, description="HH:MM[:SS] on the replay day; default = now (IST)"),
@@ -90,9 +96,47 @@ def live_vehicles(at: str | None = Query(None, description="HH:MM[:SS] on the re
 
 
 @app.get("/traffic", tags=["traffic model"], summary="Bus speed on every stretch at a day type and hour")
-def traffic(daytype: str = Query("weekday", description="weekday | saturday | sunday"),
+def traffic(request: Request, daytype: str = Query("weekday", description="weekday | saturday | sunday"),
             hour: int = Query(18, ge=0, le=23)):
-    return _resp(H.traffic(daytype, hour))
+    # same answer for a given day type and hour (model is fixed): keep the encoded bytes, so the hour slider is fast
+    import gzip as _gz
+    hit = _traffic_gz(daytype, hour)
+    if isinstance(hit, tuple):
+        return JSONResponse(hit[1], status_code=hit[0])
+    hdr = {"Cache-Control": "public, max-age=3600"}
+    if "gzip" in request.headers.get("accept-encoding", ""):
+        hdr["Content-Encoding"] = "gzip"
+        return Response(hit, media_type="application/json", headers=hdr)
+    return Response(_gz.decompress(hit), media_type="application/json", headers=hdr)
+
+
+_TRAFFIC_CACHE: dict = {}   # (daytype, hour) -> gzipped JSON, about 0.35 MB each, 72 in all
+
+
+def _traffic_gz(daytype: str, hour: int):
+    key = (daytype, hour)
+    hit = _TRAFFIC_CACHE.get(key)
+    if hit is None:
+        code, body = H.traffic(daytype, hour)
+        if code != 200:
+            return code, body
+        import gzip as _gz, json as _json
+        hit = _gz.compress(_json.dumps(body, separators=(",", ":")).encode(), 6)   # compressed once
+        _TRAFFIC_CACHE[key] = hit
+    return hit
+
+
+@app.on_event("startup")
+def _warm_traffic():
+    import threading
+    def run():
+        for dt in H.config.DAYTYPES:
+            for h in range(24):
+                try:
+                    _traffic_gz(dt, h)
+                except Exception:
+                    return
+    threading.Thread(target=run, daemon=True).start()
 
 
 @app.get("/insights", tags=["traffic model"], summary="Slowest stretches, peak vs night, timetable vs reality")
@@ -115,5 +159,21 @@ def index():
     return FileResponse(WEB / "index.html")
 
 
+@app.get("/p3", include_in_schema=False)
+def p3_page():
+    return FileResponse(WEB / "p3.html")
+
+
+@app.get("/p3_od.js", include_in_schema=False)
+def p3_data():
+    return FileResponse(WEB / "p3_od.js", media_type="application/javascript")
+
+
+__import__("app.feat_u1", fromlist=["register"]).register(app)  # U1 real-bus check badge
+from app.feat_u2 import router as _u2_router; app.include_router(_u2_router)  # noqa: E402,E702  U2 benchmark explorer
+
+app.include_router(__import__("app.feat_u5", fromlist=["router"]).router)  # U5 reliability grades
 if (WEB / "static").exists():
     app.mount("/static", StaticFiles(directory=WEB / "static"), name="static")
+from app import feat_u3 as _fu3; _fu3.register(app)  # U3: traffic now vs usual
+from app.feat_u4 import router as _u4_router; app.include_router(_u4_router)  # noqa: E402,E702  feature U4: next bus panel

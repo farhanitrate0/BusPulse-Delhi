@@ -1,4 +1,4 @@
-# BusPulse Delhi: validation report
+# BusPulse Delhi: validation report (v2)
 
 **Rule: the model never sees the week it is tested on.** It is trained on GPS of **1–24 Oct 2026**; every number
 below is measured on **real buses of 25–31 Oct** (a full Sunday–Saturday week). Settings were chosen on a separate
@@ -22,6 +22,46 @@ split (train 1–17, test 18–24 Oct), so the held-out week was never used to p
 | **vs Google Maps**: trips checkable against real buses (15 of 47) | mean abs. difference from the real trip | Google Maps 17.4 min | **8.7 min** (closer on 10 of 15) |
 
 Timetable error grows at night (60 % MAPE 00–06 h) and on long rides; BusPulse stays at 13–18 % at every hour.
+
+## December final test and scorecard (v2)
+
+Added 7 Dec 2026. **Model v6** (trained on all of 1 to 31 Oct, the version now in `bundle/`) scored on December buses
+it never saw, recorded live from the Transport Stack GTFS-RT feed. Same code path as October
+(`scripts/20_december_test.py`), chains of 5 to 30 consecutive stops, up to 20,000 per day.
+
+| Method (59,375 December chains, 3 to 6 Dec) | MAPE | MAE | Bias | Within ±20 % |
+|---|---|---|---|---|
+| **v6: all October + continuous time of day** | **15.31 %** | 1.5 min | | **73.3 %** |
+| v5 as first shipped (trained 1 to 24 Oct) | 15.55 % | 1.5 min | −0.6 min | 72.6 % |
+| GTFS timetable | 33.3 % | 2.6 min | +0.2 min | 38.6 % |
+| *October reference: v5 on the held-out week 25 to 31 Oct* | *16.0 %* | *1.6 min* | *−0.9 min* | *70.9 %* |
+
+**No drift a month later**: December error is below the October held-out week. By hour the shape is the same as
+October: about 13 % early morning, 17 to 18 % in the evening. Whole planned bus rides (held-out October week, 420
+rides): **16.7 % MAPE** with v6 settings (was 16.9 %).
+
+**Scorecard: real trips, Google Maps and the official planner** (`scripts/21_google_days.py`).
+"Real" is riding the suggested buses on that day, measured from GPS.
+
+| Test | n | BusPulse | Google Maps | Official planner | Timetable |
+|---|---|---|---|---|---|
+| Real door to door, 6 weekdays (26 to 30 Oct + 4 Dec) | 87 trip-days | **6.8 min MAE, 10.9 %** | 13.2 min, 20.7 % | | 8.3 min |
+| Closer to the real trip | 87 | **67 %** (95 % CI 57 to 77 %) | 33 % | | |
+| Same real trips vs the official Transport Stack planner | 83 trip-days | **6.6 min MAE** | | 14.7 min (bias −6.5) | 7.7 min |
+| Closer to the real trip than the official planner | 83 | **80 %** (95 % CI 67 to 90 %) | | | |
+| By departure, vs Google | 08:30 / 18:00 | 5.7 / 8.8 min | 10.6 / 18.3 min | | |
+
+Google's error minus ours: **+6.4 min (95 % CI +2.6 to +11.4)**, bootstrap over whole trips. The official planner
+answered 41 of 47 trips (6 returned HTTP 400); its fastest option was used.
+
+How to check any trip: `python scripts/predict.py trips.csv out.csv` (CSV of origin, destination, departure time in,
+predicted times out).
+
+**Caveats.** December fixes arrive every 33 s (October about 11 s), so about 49 % of consecutive stop visits are not
+adjacent stops and are dropped (still 1.2 to 1.6 M runs a day). A **stale hour** (fixes below 25 % of the day's median
+hour, or a median fix interval above 2 min) is excluded: 709 chains, stated here. Google times were collected once,
+for a Tuesday, and compared with each weekday. The same trip on several days is not independent, so intervals
+resample whole trips. Not recorded: 5 Dec 18:00 to 6 Dec 07:31 and 7 Dec 00:00 to 11:19.
 
 ## 1. Whole bus rides: does the planner's answer match real buses?
 

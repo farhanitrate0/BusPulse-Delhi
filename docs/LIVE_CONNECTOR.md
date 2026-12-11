@@ -15,3 +15,19 @@ Feed: median 224 KB per poll, 5,838 buses in the 20-min buffer. Processing per p
 official bindings: our encoder → theirs OK; theirs → our decoder OK
 
 Switch it on: `BUSPULSE_GTFSRT_URL=<VehiclePositions URL>` (+ `BUSPULSE_GTFSRT_HEADERS="x-api-key: …"`). `/health` then reports polls, buses and runs; `live=true` on `/journeys` blends the last 15 minutes with history.
+
+## Live features on top of the feed (T4, December)
+
+- **Next bus on "leave now" plans.** For a plan that starts now (no time, or within 3 minutes of the current clock),
+  each option gets `next_bus`: the real buses of the first bus leg's route heading to the boarding stop (matched to a
+  pattern stop within 250 m, direction checked by bearing), how many stops away they are, when they reach the stop
+  (model run and dwell times for this hour) and whether you can still catch them after your walk. `leave_in_min` says
+  how long you can wait before leaving and still catch the first catchable bus. Without a feed the replay day stands in.
+- **`GET /live/congestion`** ("slowdowns detected by buses"): stretches where at least `min_buses` (default 3) live
+  buses in the last 15 min took at least `ratio` (default 2.0) times the usual time for this hour, and at least 45 s
+  longer. Each row gives observed and usual seconds and speeds, the number of buses and the road path. On the replay
+  day this flags 21 to 72 stretches at peak hours (about 1 to 2% of the stretches seen); the median observed/usual
+  ratio over all stretches is 0.98. A feed traffic police could subscribe to: buses as traffic sensors.
+- In the web page: "Leave in X min" / "Leave now" chip, "Live: bus 502 is 1 stop away, here in 3 min" under the wait
+  step, a "Safe arrival by" badge (the 9-of-10-days arrival time), a "Slowdowns" map layer, and on phones a bottom
+  sheet over a full-screen map.

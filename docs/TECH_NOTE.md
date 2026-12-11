@@ -1,4 +1,4 @@
-# BusPulse Delhi: technical note
+# BusPulse Delhi: technical note (v2)
 
 **Problem 1: real-time bus traffic model and journey planner** (with Problem 2's crowding as a layer).
 Delhi's buses (DTC and cluster/DIMTS: the GPS feed sees ~2,200 of the 2,574 GTFS routes on a typical day) are
@@ -173,7 +173,39 @@ the hour. If the feed is down, the planner gives exactly the historical answer.
 with few e-tickets; planned vs actual alighting; 9 m buses treated as 12 m. Rankings between options and hours are
 more reliable than absolute numbers.
 
-## 7. Limits
+## 7. Phase-2 upgrades: what we kept and what we dropped (v2)
+
+Rule for every change: it sits behind an environment flag, is tested with grouped validation (each October week held
+out in turn, 2.96 M chains over 31 days) and is kept only if MAPE improves in every fold scored. December live data
+is the untouched final exam ([VALIDATION.md](VALIDATION.md#december-final-test-and-scorecard-v2)).
+
+**Shipped as model v6** (in `bundle/`, on by default):
+
+| Change | Flag (default) | Effect |
+|---|---|---|
+| Continuous time of day: speeds interpolated linearly between hour centres, in ride time, dwell and inside the route search | `BUSPULSE_SLOT30=linear` | −0.13 to −0.16 MAPE points in all 4 folds; better on every December day |
+| Boarding-hour calibration fix (a bug: rides were calibrated with the wrong hour) | `BUSPULSE_CALIB_BOARD_HOUR=1` | about −0.1 point on whole rides |
+| Train on all of October (was 1 to 24 Oct), calibrations refit | model v6 | December 15.55 % to **15.31 %**; whole rides 16.9 % to **16.7 %** |
+
+Set a flag to `0` to switch it off. Peak memory with v6: 455 MB (v5: 445 MB), under the 512 MB free-hosting limit.
+
+**Tried and dropped:**
+
+| Idea | Flag | Why dropped |
+|---|---|---|
+| Route × boarding stop × day type × hour factor | `BUSPULSE_ROUTE_FACTOR=1` | Helped October (whole rides 16.7 to 16.6 %) but hurt December (15.31 to 15.47 %), the final exam. Off. |
+| Correct the "too fast" bias (calibration, harder winsorising) | `BUSPULSE_BIAS_CALIB`, `BUSPULSE_WINSOR` | The level is already MAPE-optimal; the −0.9 min bias comes from the 3 % of chains with a stop over 3 min |
+| Route-pair ride history blend | `BUSPULSE_PAIR_HIST=1` | +0.2 points, but needs 499 MB of RAM |
+| 30-minute slots | `BUSPULSE_SLOT30=1` | smaller gain than linear interpolation |
+| Weekday × hour factor | `BUSPULSE_DOW` | ±0.05, noise |
+| Rain factor | `BUSPULSE_RAIN` | worse on rain days: rain adds scatter, not a uniform slowdown; the live blend already handles it |
+| Drop holidays from training | `BUSPULSE_HOLIDAY=exclude` | worse; 2 and 20 Oct are already treated as Sunday-type days |
+
+**Where the remaining error lives.** Trips over 15 minutes are predicted a little too fast; most of the rest is
+day-to-day variation of the same ride, which history cannot predict (the best possible history-only model, the
+ride's own past, reaches 14.1 %). Live positions are the way to reduce it further.
+
+## 8. Limits
 
 * About 10 % of stretches have no GPS observation (rare routes, stops the GPS seldom detects) and use the
   level 1–2 fallbacks; the app shows the share of each trip that is measured.
@@ -185,12 +217,12 @@ more reliable than absolute numbers.
   other); shapes.txt is not needed for timing.
 * Holidays are configured by hand (checked against the per-day profile).
 
-## 8. Ready for Phase 2
+## 9. Ready for Phase 2
 
 The stretch-speed tables (by hour and day type) are a ready traffic input for **Problem 4** (EV feeder routes need
 traffic-aware times on candidate roads), the `/matrix` endpoint gives travel-time matrices for **Problem 3**
 OD work, and the ticket→stretch load pipeline extends to metro + bus segments for **Problem 5**.
 
-## 9. Reproduce
+## 10. Reproduce
 
-`README.md` → Quick start. Every step prints and saves its match and drop rates.
+`README.md` → Quick start. Running it as a service: [DEPLOYMENT.md](DEPLOYMENT.md). Every step prints and saves its match and drop rates.

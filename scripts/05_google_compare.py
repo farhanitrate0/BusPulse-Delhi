@@ -63,10 +63,46 @@ def make_template():
           f"and save as {config.GOOGLE_CSV}")
 
 
+
+def real_check(pl, o, dv):
+    """Real GPS check of one option on one recorded day: (our ride min, real ride min, runs, real door-to-door min or None)."""
+    pred_ride = act_ride = act_wait = 0.0
+    n_obs, wait_ok = 0, True
+    for leg in (l for l in o["legs"] if l["type"] == "bus"):
+        P = pl.pat[leg["pattern"]]
+        sids = list(P["stops"])
+        b = sids.index(leg["board_stop"]["stop_id"])
+        e = sids.index(leg["alight_stop"]["stop_id"], b + 1)
+        seq = [int(c) for c in P["cl"][b:e + 1]]
+        hms = leg["depart"][11:19]
+        tb = int(hms[:2]) * 3600 + int(hms[3:5]) * 60 + int(hms[6:8])
+        r_id = pl.pat_rint[leg["pattern"]]
+        got = dv.rides(r_id, seq, tb, max_s=3 * leg["ride_s"] + 900)
+        if not got:
+            return None
+        act_ride += float(np.median(got))
+        n_obs += len(got)
+        pred_ride += leg["ride_s"]
+        w = dv.actual_wait(r_id, seq[0], tb - leg["wait_s"])
+        if w is None:
+            wait_ok = False
+        else:
+            act_wait += w
+    real = round(o["walk_min"] + (act_wait + act_ride) / 60, 1) if wait_ok else None
+    return round(pred_ride / 60, 1), round(act_ride / 60, 1), n_obs, real
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--make-template", action="store_true")
     ap.add_argument("--csv", default=str(config.GOOGLE_CSV))
+    ap.add_argument("--pick", choices=["first", "earliest"], default="first",
+                    help="first: our top-ranked option (default). earliest: our bus-only option that arrives first, the "
+                         "same rule as Google's first card for a 'depart at' query (metro options never count)")
+    ap.add_argument("--real-days", nargs="*", default=[], help="recorded days (YYYY-MM-DD, from data/segments_dec, made by "
+                    "20_december_test.py extract) to also check each trip against; writes google_realdays.csv (one row per trip and day)")
+    ap.add_argument("--n", type=int, default=3, help="how many of our options to consider")
+    ap.add_argument("--out-dir", default="", help="write csv/md/png here instead of data/model + docs (experiments)")
     a = ap.parse_args()
     if a.make_template:
         return make_template()
@@ -77,13 +113,15 @@ def main():
     df = pd.read_csv(a.csv)
     visits: dict = {}
     rows = []
+    extra = []
+    rdays = {d: DayVisits(0, path=config.DATA / "segments_dec" / f"visits_{d.replace('-', '_')}.parquet") for d in a.real_days}
     for r in df.itertuples():
         day = WEEKDAY_DATE.get(str(r.weekday).strip().lower(), 27)
         dep = f"{config.YEAR}-{config.MONTH:02d}-{day:02d}T{str(r.depart_time).strip()[:5]}"
         rec = {"origin": r.origin_name, "dest": r.dest_name, "weekday": r.weekday, "time": r.depart_time,
                "google_min": float(r.google_minutes) if pd.notna(r.google_minutes) else np.nan}
         try:
-            res = pl.plan(f"{r.origin_lat},{r.origin_lon}", f"{r.dest_lat},{r.dest_lon}", dep, "fastest", 3)
+            res = pl.plan(f"{r.origin_lat},{r.origin_lon}", f"{r.dest_lat},{r.dest_lon}", dep, "fastest", a.n)
         except Exception as e:  # noqa: BLE001
             rec["error"] = str(e)
             rows.append(rec)
@@ -93,6 +131,13 @@ def main():
             rows.append(rec)
             continue
         o = res["options"][0]
+        if a.pick == "earliest":
+            bus = [x for x in res["options"] if not any(l["type"] == "metro" for l in x["legs"])]
+            if not bus:
+                rec["error"] = "no bus-only route"
+                rows.append(rec)
+                continue
+            o = min(bus, key=lambda x: x["total_min"])
         rec.update(ours_min=o["total_min"], ours_low=o["range"]["low_min"] if o.get("range") else np.nan,
                    ours_high=o["range"]["high_min"] if o.get("range") else np.nan,
                    timetable_min=o["timetable_total_min"], ours_routes=" + ".join(
@@ -131,9 +176,24 @@ def main():
                 if wait_ok:
                     real = o["walk_min"] + (act_wait + act_ride) / 60
                     rec.update(real_door_to_door_min=round(real, 1))
+        for d_, dv_ in rdays.items():
+            try:
+                rc = real_check(pl, o, dv_)
+            except Exception:  # noqa: BLE001
+                rc = None
+            if rc:
+                extra.append({"origin": r.origin_name, "dest": r.dest_name, "time": r.depart_time, "day": d_,
+                              "google_min": rec["google_min"], "ours_min": rec["ours_min"],
+                              "timetable_min": rec["timetable_min"], "ours_ride_min": rc[0], "actual_ride_min": rc[1],
+                              "actual_runs": rc[2], "real_door_to_door_min": rc[3]})
         rows.append(rec)
+    if extra:
+        pd.DataFrame(extra).to_csv(Path(a.out_dir or config.MODEL_DIR) / "google_realdays.csv", index=False)
     out = pd.DataFrame(rows)
-    out.to_csv(config.MODEL_DIR / "google_comparison.csv", index=False)
+    od = Path(a.out_dir) if a.out_dir else None
+    if od:
+        (od / "img").mkdir(parents=True, exist_ok=True)
+    out.to_csv((od or config.MODEL_DIR) / "google_comparison.csv", index=False)
     ok = out.dropna(subset=["ours_min", "google_min"]) if "ours_min" in out else out.iloc[0:0]
     lines = ["# Origin–destination comparison (auto-generated by scripts/05_google_compare.py)\n",
              f"{len(out)} queries, {len(ok)} with both our estimate and Google's.\n"]
@@ -181,7 +241,7 @@ def main():
         lines.append(f"| {r.origin} → {r.dest} | {r.time} | {getattr(r, 'ours_min', getattr(r, 'error', ''))} | {rng_} | "
                      f"{r.google_min} | {getattr(r, 'timetable_min', '')} | {'' if pd.isna(real) else real} | {act} | "
                      f"{getattr(r, 'ours_routes', '')} |")
-    (config.DOCS_DIR / "google_comparison.md").write_text("\n".join(lines), encoding="utf-8")
+    ((od or config.DOCS_DIR) / "google_comparison.md").write_text("\n".join(lines), encoding="utf-8")
     print("\n".join(lines[:14]))
     try:
         import matplotlib
@@ -196,7 +256,7 @@ def main():
             ax.plot([0, lim], [0, lim], "k--", lw=1)
             ax.set_xlabel("Google Maps (bus) minutes"); ax.set_ylabel("BusPulse minutes")
             ax.legend(frameon=False, title="depart"); ax.set_title("Door-to-door: BusPulse vs Google")
-            fig.tight_layout(); fig.savefig(config.DOCS_DIR / "img" / "google_scatter.png", dpi=120)
+            fig.tight_layout(); fig.savefig((od or config.DOCS_DIR) / "img" / "google_scatter.png", dpi=120)
     except ImportError:
         pass
 

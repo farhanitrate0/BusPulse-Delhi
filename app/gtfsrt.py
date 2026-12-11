@@ -202,6 +202,98 @@ class StreamFeed:
         return len(self.snapshot(now))
 
 
+# ----------------------------------------------------------------------------- v2 buses ahead (BUSPULSE_XGB2=1)
+RIDES_KEEP_S = 3600       # finished rides kept for feed.rides (buses ahead looks back 30 min)
+
+
+class RideBuilder:
+    """Finished rides for XgbMult v2 "buses ahead", built while the feed runs with the same definition as the
+    training chains and explore/p1x/xgb2/dec_live2.py rides_of_day: app.calibration.build_chains cuts every linked
+    run of one bus (same bus, next stretch starts where the last ended, |dep_a - dep_b| < 1 s) into windows of
+    5..30 stretches (random length, last window cut short, fewer than 5 left over dropped); each window with
+    all stretches known gives (route of its first stretch, end = IST time of day of departure + actual,
+    log(clip(actual / plain GPS estimate, 0.2, 5))). A stretch is used once the bus has left its end stop (its
+    dep_b is final), so runs link exactly as in the whole-day batch."""
+
+    def __init__(self, tt, rng=None):
+        self.tt = tt
+        self.rng = rng if rng is not None else np.random.default_rng(42)
+        self.state: dict = {}          # vehicle -> [last arr_b used, prev cb, prev dep_b, pending stretches, L]
+        self.rides: deque = deque()    # (route, end time of day IST [s], log ratio) in finish order
+        self.dt: int | None = None
+        self.log: list | None = None   # tests: set to [] to keep every stretch used
+
+    def _emit(self, pend: list):
+        from app.traveltime import XgbMult
+        p = np.array([self.tt.pair(c[1], c[2]) for c in pend])
+        if (p < 0).any() or self.dt is None:
+            return
+        t0 = (pend[0][3] + config.IST_OFFSET_S) % 86400
+        act = float(pend[-1][4] - pend[0][3])
+        g = XgbMult.plain(self.tt, p, self.dt, t0)
+        if act <= 0 or g <= 0:
+            return
+        self.rides.append((int(pend[0][0]), t0 + act, float(np.log(np.clip(act / g, 0.2, 5.0)))))
+
+    def _close(self, st: list):
+        if len(st[3]) >= 5:            # build_chains: last window = what is left, if at least 5 stretches
+            self._emit(st[3])
+        st[1], st[2], st[3], st[4] = None, None, [], 0
+
+    def update(self, names: np.ndarray, seg, newest: dict):
+        """names = vehicle id per row of seg (process_vehicles output on the rolling buffer); newest = vehicle ->
+        newest fix time. Returns the number of new rides."""
+        n0 = len(self.rides)
+        last = np.array([self.state[v][0] if v in self.state else -1.0 for v in names])
+        nw = np.array([newest.get(v, -1) for v in names], np.float64)
+        arr_b, dep_b = seg.arr_b.to_numpy(np.float64), seg.dep_b.to_numpy(np.float64)
+        ok = np.nonzero((arr_b > last) & (dep_b < nw))[0]
+        if len(ok):
+            dep_a = seg.dep_a.to_numpy(np.float64)
+            o = ok[np.lexsort((dep_a[ok], names[ok]))]
+            r, ca, cb = seg.r.to_numpy(np.int64), seg.ca.to_numpy(np.int64), seg.cb.to_numpy(np.int64)
+            for i in o:
+                v = names[i]
+                st = self.state.setdefault(v, [-1.0, None, None, [], 0])
+                if arr_b[i] <= st[0]:
+                    continue
+                st[0] = arr_b[i]
+                row = (int(r[i]), int(ca[i]), int(cb[i]), dep_a[i], arr_b[i], dep_b[i])
+                if self.log is not None:
+                    self.log.append((v,) + row)
+                if not (st[1] == row[1] and abs(row[3] - st[2]) < 1):
+                    self._close(st)
+                st[1], st[2] = row[2], row[5]
+                if not st[3]:
+                    st[4] = int(self.rng.integers(5, 31))
+                st[3].append(row)
+                if len(st[3]) == st[4]:
+                    self._emit(st[3])
+                    st[3], st[4] = [], 0
+        for v in [v for v in self.state if v not in newest]:     # bus left the buffer: its run has ended
+            self._close(self.state.pop(v))
+        return len(self.rides) - n0
+
+    def flush(self):
+        for st in self.state.values():
+            self._close(st)
+        self.state.clear()
+
+    def trim(self):
+        if self.rides:
+            top = self.rides[-1][1]    # newest finish (wraps at midnight; signed gap in -12 h .. +12 h)
+            keep = [x for x in self.rides if (top - x[1] + 43200) % 86400 - 43200 <= RIDES_KEEP_S]
+            if len(keep) != len(self.rides):
+                self.rides = deque(keep)
+
+    def table(self) -> dict:
+        from app.traveltime import XgbMult
+        if not self.rides:
+            return {}
+        R, E, L = zip(*self.rides)
+        return XgbMult.make_rides(R, E, L)
+
+
 # ----------------------------------------------------------------------------- connector
 class GtfsRtConnector:
     def __init__(self, g: dict, tt, url: str | None = None, headers: dict | None = None,
@@ -215,6 +307,8 @@ class GtfsRtConnector:
         self._emitted: dict[str, float] = {}                              # vehicle → newest arr_b sent
         self._vcode: dict[str, int] = {}
         self.latest: dict[str, tuple] = {}                                # vehicle → (lat, lon, ts, route_id)
+        # v2 buses ahead: finished rides into feed.rides (only with BUSPULSE_XGB2=1; nothing changes otherwise)
+        self.rb = RideBuilder(tt) if os.environ.get("BUSPULSE_XGB2") == "1" else None
         self._thread = None
         self._stop = threading.Event()
         self.stats = {"polls": 0, "errors": 0, "last_error": None, "fixes_in": 0, "fixes_new": 0,
@@ -292,6 +386,8 @@ class GtfsRtConnector:
         if not len(seg):
             return 0
         inv = {c: v for v, c in self._vcode.items()}
+        if self.rb is not None:
+            self._update_rides(seg, inv)
         vname = seg.v.map(inv)
         last = vname.map(lambda v: self._emitted.get(v, -1.0))
         seg = seg[seg.arr_b.to_numpy() > last.to_numpy()]
@@ -307,6 +403,20 @@ class GtfsRtConnector:
                 self._emitted[v] = float(a)
         self.stats["runs_emitted"] += int(good.sum())
         return int(good.sum())
+
+    def _update_rides(self, seg, inv):
+        """Feed new finished rides into feed.rides. The table is rebuilt and swapped in as one new dict (a single
+        attribute assignment), so request threads reading tt.live.rides always see a complete table."""
+        newest = {v: max(b) for v, b in self._buf.items() if b}
+        if newest:
+            import datetime as _d
+            day = _d.datetime.utcfromtimestamp(max(newest.values()) + config.IST_OFFSET_S).strftime("%Y-%m-%d")
+            self.rb.dt = config.daytype_of(day)
+        n = self.rb.update(seg.v.map(inv).to_numpy(object), seg, newest)
+        self.rb.trim()
+        if n or not hasattr(self.feed, "rides"):
+            self.feed.rides = self.rb.table()
+        self.stats["rides"] = len(self.rb.rides)
 
     def vehicles(self, bbox=None, limit: int = 800, max_age_s: int = 300) -> list[list]:
         """Latest position of every bus heard from in the last 5 min: [[lat, lon, route, bearing, moving]]."""

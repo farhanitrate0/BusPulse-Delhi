@@ -248,6 +248,14 @@ class PairPaths:
     def __init__(self, path=None):
         self.pos = None
         p = path or (config.MODEL_DIR / "pair_paths.npz")
+        if not Path(p).exists() and path is None:
+            # a model build without road paths (e.g. data/model_dec) borrows the main ones, but only if it was built
+            # from the same GTFS (pair numbers must match)
+            main = config.DATA / "model"
+            g_own, g_main = config.MODEL_DIR / "gtfs.pkl", main / "gtfs.pkl"
+            if (main / "pair_paths.npz").exists() and g_own.exists() and g_main.exists() \
+                    and g_own.stat().st_size == g_main.stat().st_size and g_own.read_bytes() == g_main.read_bytes():
+                p = main / "pair_paths.npz"
         if not Path(p).exists():
             return
         z = np.load(p)

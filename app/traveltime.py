@@ -50,6 +50,137 @@ def _save_cache(path: Path, sig: str, arrays: dict):
         print(f"[cache] could not write {path.name}: {e}")
 
 
+class XgbMult:
+    """U7 experiment (BUSPULSE_XGB=1, off by default): XGBoost multiplier on a ride's GPS stop-chain estimate.
+    Model from explore/p1x/xgb/xgb2.py --final (path override BUSPULSE_XGB_MODEL). Only runtime features:
+    hour, daytype, stops, distance, GPS estimate, timetable, hour-averaged GPS, city-speed estimate."""
+    MAX_RECENT = 512
+
+    AHEAD_K, AHEAD_AGE = 3, 1800.0                           # v2 buses ahead: last 3 finished rides, within 30 min
+
+    def __init__(self, path: Path, te_path: Path | None = None):
+        import xgboost as xgb
+        self.bst = xgb.Booster()
+        self.bst.load_model(str(path))
+        self.feats = json.loads(self.bst.attr("features"))
+        from collections import deque
+        self.recent = deque(maxlen=self.MAX_RECENT)          # pairs passed to run(), for the planner's ride hook
+        self.te = None                                       # v2 (BUSPULSE_XGB2=1): target-encoding tables
+        if te_path is not None:
+            import pandas as pd
+            t = pd.read_parquet(te_path)
+            self.te = {k: dict(zip(g.key.to_numpy(np.int64).tolist(), g.val.to_numpy(np.float64).tolist()))
+                       for k, g in t.groupby("kind")}
+
+    @classmethod
+    def load(cls):
+        import os
+        if os.environ.get("BUSPULSE_XGB") != "1":
+            return None
+        root = Path(__file__).resolve().parents[1]
+        shipped = root / "models" / "xgb"                    # tracked copy of the validated models
+        here = root / "explore" / "p1x"                      # local experiment folder (not in git)
+        v2 = os.environ.get("BUSPULSE_XGB2") == "1"
+
+        def pick(name, sub):
+            return shipped / name if (shipped / name).exists() else here / sub / name
+        p = Path(os.environ.get("BUSPULSE_XGB_MODEL") or
+                 (pick("xgb2_model.json", "xgb2") if v2 else pick("xgb_model.json", "xgb")))
+        te = pick("te_tables.parquet", "xgb2") if v2 else None
+        if not p.exists() or (te is not None and not te.exists()):
+            print(f"[xgb] BUSPULSE_XGB=1 but {p} (or its tables) is missing: running without it")
+            return None
+        return cls(p, te)
+
+    @staticmethod
+    def plain(tt, pis, dt: int, t0: float, with_dwell: bool = False):
+        """Plain GPS chain estimate with no live feed and no factors, same time rule as TravelTimeModel.run/dwell
+        (= gps_model of the v2 training chains). with_dwell=True also returns the dwell part."""
+        t, dw = t0, 0.0
+        for k, pi in enumerate(pis):
+            if tt.run30_l is not None:
+                t += tt.run30_l[dt][int(t // 1800) % 48][pi]
+            elif tt.interp_h:
+                t += tt._interp(tt.run_l[dt], pi, t)
+            else:
+                t += tt.run_l[dt][int(t // 3600) % 24][pi]
+            if k < len(pis) - 1:
+                d = tt.dwell(pi, dt, t)
+                t += d
+                dw += d
+        return (t - t0, dw) if with_dwell else t - t0
+
+    @staticmethod
+    def make_rides(route, end, lr) -> dict:
+        """v2 buses ahead source: finished rides as (route, end time IST s of day, log(actual / plain GPS estimate)
+        clipped like training). Returns route -> (sorted end times, cumulative sums of lr) for LiveFeed.rides."""
+        route, end, lr = np.asarray(route, np.int64), np.asarray(end, np.float64), np.asarray(lr, np.float64)
+        out = {}
+        o = np.lexsort((end, route))
+        route, end, lr = route[o], end[o], lr[o]
+        cut = np.r_[0, np.nonzero(np.diff(route))[0] + 1, len(route)]
+        for s, e in zip(cut[:-1], cut[1:]):
+            if e > s:
+                out[int(route[s])] = (end[s:e], np.r_[0.0, np.cumsum(lr[s:e])])
+        return out
+
+    def ahead(self, tt, route, t0: float, now: float | None):
+        """Same as explore/p1x/boost/bench.py ahead(): rides of the same route that finished before departure
+        (and before now), the last 3 within 30 min. NaN / 0 when none (as in training)."""
+        rides = getattr(tt.live, "rides", None) if tt.live is not None else None
+        if not rides or route is None or int(route) not in rides:
+            return float("nan"), float("nan"), 0.0
+        es, cs = rides[int(route)]
+        cut = t0 if now is None else min(t0, now)
+        i = int(np.searchsorted(es, cut, side="left"))
+        n = 0
+        for j in range(1, self.AHEAD_K + 1):
+            if i - j >= 0 and t0 - es[i - j] <= self.AHEAD_AGE:
+                n += 1
+        if n == 0:
+            return float("nan"), float("nan"), 0.0
+        return float((cs[i] - cs[i - n]) / n), float(t0 - es[i - 1]), float(n)
+
+    def mult(self, tt, pis, dt: int, t0: float, run_sum: float, route=None, now: float | None = None) -> float:
+        """run_sum = the ride's stretch run times as the app used them (live-blended when a live feed is on)."""
+        pis = [int(p) for p in pis]
+        if not pis or min(pis) < 0 or not tt.has_gps:
+            return 1.0
+        if "live_r" in self.feats and tt.live is None:     # validated only with a live feed; no feed -> no change
+            return 1.0
+        t, runs, dw = t0, 0.0, 0.0                          # plain GPS chain estimate, as in validation (gps_model)
+        if self.te is not None:                             # v2 was trained on chain_time's own time rule (T3 linear)
+            g, dw = self.plain(tt, pis, dt, t0, with_dwell=True)
+            t = t0 + g
+        for k, pi in enumerate(pis if self.te is None else []):
+            r = tt.run_l[dt][int(t // 3600) % 24][pi]
+            t += r
+            runs += r
+            if k < len(pis) - 1:
+                d = tt.dwell_l[dt][int(t // 3600) % 24][pi]
+                t += d
+                dw += d
+        g = max(t - t0, 1.0)
+        live_r = (run_sum + dw) / g
+        pa = np.asarray(pis)
+        dist_km = float(tt.dist[pa].sum() / 1000)
+        nohour = float(tt.RUN[pa, dt].mean(axis=1).sum() + tt.DWELL[pa[:-1], dt].mean(axis=1).sum())
+        f = {"hour": int(t0 // 3600) % 24, "dt": dt, "n_stops": len(pis), "dist_km": dist_km, "log_gps": np.log(g),
+             "speed": dist_km / (g / 3600.0), "tt_r": float(tt.sched[pa].sum()) / g, "nohour_r": nohour / g,
+             "const_r": float(tt.dist[pa].sum() / (np.nanmedian(tt.city_speed) / 3.6)) / g,
+             "stop_len": dist_km / len(pis), "live_r": live_r}
+        if self.te is not None:                             # v2: route / OD / first-stretch encodings + buses ahead
+            pr = tt.g["pairs"]
+            o, d, o2 = int(pr[pis[0], 0]), int(pr[pis[-1], 1]), int(pr[pis[0], 1])
+            f["te_route"] = self.te["route"].get(int(route), 0.0) if route is not None else 0.0
+            f["te_od"] = self.te["od"].get(o * 1_000_000 + d, 0.0)
+            f["te_first"] = self.te["first"].get(o * 1_000_000 + o2, 0.0)
+            f["ahead_r"], f["ahead_age"], f["ahead_n"] = self.ahead(tt, route, t0, now)
+        x = np.array([[f[k] for k in self.feats]], dtype=np.float32)
+        m = float(np.clip(self.bst.inplace_predict(x)[0], 0.5, 2.0))
+        return m / live_r      # model target is actual / plain GPS estimate; the app scales the (live) ride it built
+
+
 class GpsWaits:
     """GPS-observed waits keyed (route, cluster, daytype, hour) in sorted numpy arrays.
 
@@ -131,6 +262,12 @@ class TravelTimeModel:
         self.gps_wait = GpsWaits.from_arrays(ncl, z["gw_keys"], z["gw_wait"], z["gw_n"], z["gw_bunched"])
         from app.calibration import load_calibration
         self.calib = load_calibration()
+        from app.calibration import load_bias
+        self.bias = load_bias()           # None unless BUSPULSE_BIAS_CALIB=1 and bias_calib.json exists
+        from app.calibration import load_route_factor
+        self.route_factor = load_route_factor(model_dir)   # None unless BUSPULSE_ROUTE_FACTOR=1
+        from app.pairhist import PairHist
+        self.pair_hist = PairHist.load(model_dir, ncl)      # None unless BUSPULSE_PAIR_HIST=1
         self.RUN = z["RUN"]
         self.DWELL = z["DWELL"]
         self.LEVEL = z["LEVEL"]
@@ -145,6 +282,15 @@ class TravelTimeModel:
         self.dwell_l = [[arr("f", self.DWELL[:, d, h]) for h in range(24)] for d in range(3)]
         self.level_l = [[arr("b", self.LEVEL[:, d, h]) for h in range(24)] for d in range(3)]
         self.live = None   # set by app.live
+        self.xgb = XgbMult.load()   # None unless BUSPULSE_XGB=1 (U7 experiment)
+        # U4 experiment flags (BUSPULSE_SLOT30 / BUSPULSE_DOW / BUSPULSE_RAIN); None = off (shipped behaviour)
+        from app import u4time
+        self.run30_l = self.dwell30_l = None
+        self.interp_h = config.U4_SLOT30 == "linear"      # hourly values linearly interpolated at the exact time
+        if config.U4_SLOT30 and not self.interp_h:
+            self.run30_l, self.dwell30_l = u4time.slot30_arrays(self, model_dir, config.U4_SLOT30, config.U4_SLOT30_K)
+        self.u4 = u4time.load_u4(model_dir)
+        self.u4_day = None     # 'YYYY-MM-DD' of the trip (needed by the weekday / rain factors)
 
     def _build(self, model_dir: Path, stat: str, dist, sched) -> dict:
         P, ncl = self.P, self.ncl
@@ -219,13 +365,28 @@ class TravelTimeModel:
         return self.pair_index.get(int(ca) * self.ncl + int(cb), -1)
 
     def run(self, pi: int, dt: int, t: float, now: float | None = None) -> float:
-        h = int(t // 3600) % 24
-        base = self.run_l[dt][h][pi]
+        if self.run30_l is not None:                       # U4 30-min slots
+            base = self.run30_l[dt][int(t // 1800) % 48][pi]
+        elif self.interp_h:                                # U4 linear interpolation between hour centres
+            base = self._interp(self.run_l[dt], pi, t)
+        else:
+            base = self.run_l[dt][int(t // 3600) % 24][pi]
         if self.live is not None and now is not None:
-            return self.live.blend(pi, base, t, now)
+            base = self.live.blend(pi, base, t, now)
+        if self.xgb is not None:                           # U7: remember the ride's stretches for bias_factor
+            self.xgb.recent.append((pi, base))
         return base
 
-    def chain_time(self, pis, dt: int, t0: float, stat_dwell: bool = True, now: float | None = None) -> float:
+    def dwell(self, pi: int, dt: int, t: float) -> float:
+        """Stop dwell after stretch pi at time t (same time-of-day rule as run())."""
+        if self.dwell30_l is not None:
+            return self.dwell30_l[dt][int(t // 1800) % 48][pi]
+        if self.interp_h:
+            return self._interp(self.dwell_l[dt], pi, t)
+        return self.dwell_l[dt][int(t // 3600) % 24][pi]
+
+    def chain_time(self, pis, dt: int, t0: float, stat_dwell: bool = True, now: float | None = None,
+                   route: int | None = None) -> float:
         """Time from departing stop 0 to arriving at last stop along consecutive pairs."""
         t = t0
         for k, pi in enumerate(pis):
@@ -233,8 +394,59 @@ class TravelTimeModel:
                 return float("nan")
             t += self.run(pi, dt, t, now)
             if stat_dwell and k < len(pis) - 1:
-                t += self.dwell_l[dt][int(t // 3600) % 24][pi]
-        return t - t0
+                t += self.dwell(pi, dt, t)
+        f = self.bias_factor(dt, t0, len(pis), pis, route=route, now=now)
+        if self.u4 is not None:                            # U4 weekday / rain factors
+            from app.u4time import u4_factor
+            f *= u4_factor(self.u4, self.u4_day, dt, t0)
+        if route is not None and len(pis):
+            f *= self.route_k(route, int(self.g["pairs"][pis[0], 0]), dt, t0)
+        if config.DEC_DRIFT:                               # experiment flag: Oct -> Dec in-bus drift, off by default
+            h = int(t0 // 3600) % 24
+            f *= config.DEC_DRIFT[0] if 17 <= h <= 20 else config.DEC_DRIFT[1]
+        if self.pair_hist is not None and route is not None and len(pis):     # U6 experiment flag
+            return self.pair_hist.blend((t - t0) * f, route, int(self.g["pairs"][pis[0], 0]),
+                                        int(self.g["pairs"][pis[-1], 1]), dt, t0)
+        return (t - t0) * f
+
+    @staticmethod
+    def _interp(tab, pi: int, t: float) -> float:
+        """Hourly table value linearly interpolated between hour centres (hour h's value sits at h:30)."""
+        x = t / 3600.0 - 0.5
+        h0 = int(x // 1)
+        w = x - h0
+        return (1.0 - w) * tab[h0 % 24][pi] + w * tab[(h0 + 1) % 24][pi]
+
+    def route_k(self, route: int, board_cl: int, dt: int, t0: float) -> float:
+        """U3 route x boarding stop x daytype x hour factor (1.0 when BUSPULSE_ROUTE_FACTOR is off)."""
+        rf = self.route_factor
+        if rf is None or route is None or route < 0:
+            return 1.0
+        from app.calibration import route_factor_key
+        k = int(route_factor_key(int(route), int(board_cl), int(dt), int(t0 // 3600) % 24, self.ncl))
+        i = int(np.searchsorted(rf[0], k))
+        return float(np.exp(rf[1][i])) if i < len(rf[0]) and rf[0][i] == k else 1.0
+
+    def bias_factor(self, dt: int, t0: float, n: int, pis=None, route=None, now: float | None = None) -> float:
+        """Fitted actual/predicted correction for a chain of n stretches starting at t0 (1.0 when off).
+        With BUSPULSE_XGB=1 also the U7 XGBoost multiplier (the planner's ride = its last n run() stretches)."""
+        f = self._bias_factor(dt, t0, n)
+        if self.xgb is not None and n > 0:
+            rec = list(self.xgb.recent)[-n:]
+            self.xgb.recent.clear()
+            if len(rec) == n and (pis is None or [int(p) for p in pis] == [int(p) for p, _ in rec]):
+                f *= self.xgb.mult(self, [p for p, _ in rec], dt, t0, sum(v for _, v in rec), route=route, now=now)
+        return f
+
+    def _bias_factor(self, dt: int, t0: float, n: int) -> float:
+        b = self.bias
+        if not b:
+            return 1.0
+        from app.calibration import bucket_of, n_bin
+        f = b["by_n"][n_bin(n)]
+        if config.BIAS_CALIB == "len":
+            return f
+        return f * b["by_dt_bucket"].get(f"{dt}_{bucket_of(int(t0 // 3600) % 24)}", 1.0)
 
     def traffic(self, dt: int, h: int, min_n: int = 1):
         """Per-pair speed and slowdown ratio vs the segment's own fastest hour (for the map)."""
@@ -254,3 +466,49 @@ class TravelTimeModel:
                         round(float(run[i] / max(free[i], 1)), 2), int(lv[i]),
                         pp.get(int(i))])          # road path along the route's shape (None → straight)
         return out
+
+
+class WholeRide:
+    """P2x experiment (BUSPULSE_WHOLE=1, off by default): whole-ride XGBoost correction on top of the stretch sum.
+    Trained on real rides of all lengths (5 stops up to a whole bus trip) from October GPS stop visits, target
+    log(real / stretch sum with live). Final estimate = (1 - w) * stretch_sum + w * stretch_sum * exp(model), w = 0.5.
+    Model from explore/p2x/whole/fit.py --save (path override BUSPULSE_WHOLE_MODEL = folder with whole_model.json
+    and whole_te.json). Not wired into the planner yet."""
+    W = 0.5
+
+    def __init__(self, folder: Path):
+        import xgboost as xgb
+        self.bst = xgb.Booster()
+        self.bst.load_model(str(folder / "whole_model.json"))
+        meta = json.loads((folder / "whole_te.json").read_text())
+        self.feats = meta["feats"]
+        self.te_route = {int(k): float(v) for k, v in meta["te_route"].items()}
+
+    @classmethod
+    def load(cls):
+        import os
+        if os.environ.get("BUSPULSE_WHOLE") != "1":
+            return None
+        root = Path(__file__).resolve().parents[1]
+        folder = Path(os.environ.get("BUSPULSE_WHOLE_MODEL") or
+                      (root / "models" / "whole" if (root / "models" / "whole" / "whole_model.json").exists()
+                       else root / "explore" / "p2x" / "whole"))
+        if not (folder / "whole_model.json").exists() or not (folder / "whole_te.json").exists():
+            print(f"[whole] BUSPULSE_WHOLE=1 but {folder} has no model: running without it")
+            return None
+        return cls(folder)
+
+    def adjust(self, est_live: float, est_hist: float, timetable: float, dist_km: float, n_stops: int,
+               t0: float, dt: int, route: int | None = None) -> float:
+        """est_live: stretch sum with live (chain_time(..., now=...)); est_hist: same without live (now=None);
+        timetable: sum of scheduled stretch times; t0: departure, seconds after local midnight."""
+        import xgboost as xgb
+        if not (est_live > 0 and est_hist > 0) or n_stops < 1:
+            return est_live
+        f = {"l_est": np.log(est_live), "dist_km": dist_km, "n_stops": n_stops, "hour_f": t0 / 3600.0, "dt": dt,
+             "kmh": dist_km / (est_live / 3600.0), "live_r": np.log(est_live / est_hist),
+             "tt_r": np.log(max(timetable, 30.0) / est_live),
+             "te_route": self.te_route.get(int(route), 0.0) if route is not None else 0.0}
+        x = np.array([[f[k] for k in self.feats]], dtype=np.float64)
+        y = float(self.bst.predict(xgb.DMatrix(x))[0])
+        return (1.0 - self.W) * est_live + self.W * est_live * float(np.exp(y))

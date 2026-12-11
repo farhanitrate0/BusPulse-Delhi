@@ -1,0 +1,50 @@
+/* BusPulse phone polish: loaded after the inline styles. Phones only (<= 860 px); desktop untouched. */
+@media (max-width:860px){
+  /* one accent, calm surfaces */
+  html body{--mAccent:#0b6e4f;--mAccentSoft:#e7f3ee;--mGlass:rgba(255,255,255,.92);--mEdge:rgba(15,29,39,.08);--mRad:16px;
+    -webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent}
+  html[data-theme=dark] body{--mAccent:#3aa76d;--mAccentSoft:#143a2b;--mGlass:rgba(22,30,38,.9);--mEdge:rgba(255,255,255,.08)}
+
+  /* bottom sheet: softer corners, lighter shadow, smooth height */
+  .app .panel{border-radius:24px 24px 0 0;box-shadow:0 -1px 0 var(--mEdge),0 -10px 30px rgba(10,20,30,.16);max-height:62vh}
+  .app .panel.mini{max-height:124px}
+
+  /* map buttons: one tidy glass toolbar row under the live status pill (a 7-button column did not fit the map strip) */
+  .mapwrap .maptools{top:calc(76px + env(safe-area-inset-top));right:12px;flex-direction:row;gap:4px;padding:4px;border-radius:18px;
+    background:var(--mGlass);box-shadow:0 0 0 1px var(--mEdge),0 6px 20px rgba(10,20,30,.14);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+  .mapwrap .maptools button{width:44px;height:44px;min-height:44px;border-radius:14px;background:transparent;box-shadow:none;border:0;color:var(--ink)}
+  .mapwrap .maptools button.on,.mapwrap .maptools button[aria-pressed=true]{background:var(--mAccentSoft);color:var(--mAccent)}
+
+  /* speed legend: bottom right of the map strip, clear of the toolbar and of SOS on the left */
+  .mapwrap .legend{top:auto;bottom:calc(62vh + 14px);left:auto;right:12px;max-width:calc(100% - 136px);
+    font-size:13px;padding:8px 12px;border-radius:14px;background:var(--mGlass);
+    box-shadow:0 0 0 1px var(--mEdge),0 6px 20px rgba(10,20,30,.12);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+
+  /* SOS: a small round pill at the bottom left, clear of popups and labels */
+  .mapwrap .sosbtn{left:12px;bottom:calc(62vh + 14px);min-height:44px;padding:0 16px;font-size:14px;font-weight:700;border-radius:22px;
+    box-shadow:0 4px 14px rgba(211,47,47,.35)}
+  body:has(.panel.mini) .mapwrap .sosbtn,body:has(.panel.mini) .mapwrap .legend{bottom:138px}
+  .mapwrap .sosbtn svg{width:16px;height:16px}
+
+  /* "Change to" transfer tag: compact, never wider than the screen strip */
+  .xpin .xtag{font-size:12.5px;padding:4px 9px;border-radius:10px;max-width:150px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+  /* popups: narrower so they stay inside the visible map strip */
+  .leaflet-popup-content-wrapper{border-radius:16px}
+  .leaflet-popup-content{margin:12px 14px;font-size:13.5px;max-width:240px}
+
+  /* tabs: segmented control */
+  .panel .tabs{margin:12px 14px 4px;padding:4px;border-radius:14px;background:var(--fill)}
+  .panel .tabs button{min-height:40px;border-radius:11px;font-size:14px;font-weight:600}
+
+  /* cards and form: consistent radius, readable type, big targets */
+  .panel .card,.panel .opt{margin:12px 14px;border-radius:var(--mRad)}
+  .panel .field input,.panel select{min-height:46px;font-size:16px;border-radius:12px}
+  .panel .go{min-height:52px;border-radius:14px;font-size:16.5px}
+  .panel .tag,.panel .safe,.panel .fare,.panel .acc,.panel .leave{font-size:13px}
+  .panel small,.panel .made{font-size:13px}
+
+  /* live bus pill: one line */
+  #busbadge{max-width:calc(100vw - 72px);white-space:nowrap;font-size:12.5px;padding:6px 11px}
+  #busbadge-t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+}

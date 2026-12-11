@@ -69,9 +69,11 @@ class CrowdModel:
     @classmethod
     def load(cls, g: dict):
         from app.traveltime import _fresh_cache, _save_cache
-        f = config.MODEL_DIR / "crowd.parquet"
-        cache = config.MODEL_DIR / "crowd_runtime.npz"
-        mf = config.MODEL_DIR / "crowd_meta.json"
+        # crowding comes from ticket data, not GPS: a model build without it (e.g. data/model_dec) uses the main one
+        d = config.MODEL_DIR if (config.MODEL_DIR / "crowd.parquet").exists() else config.DATA / "model"
+        f = d / "crowd.parquet"
+        cache = d / "crowd_runtime.npz"
+        mf = d / "crowd_meta.json"
         meta = json.loads(mf.read_text()) if mf.exists() else {}
         sig = f"{len(g['patterns'])}|{sum(len(p['cl']) - 1 for p in g['patterns'])}"
         z = _fresh_cache(cache, sig, [f])

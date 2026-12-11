@@ -14,6 +14,7 @@ live data the estimate is purely historical.
 from __future__ import annotations
 
 import math
+import os
 import sys
 from pathlib import Path
 
@@ -24,6 +25,23 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import config  # noqa: E402
 
 
+def _envf(name: str, default: float) -> float:
+    v = os.environ.get(name, "")
+    try:
+        return float(v) if v != "" else float(default)
+    except ValueError:
+        return float(default)
+
+
+# Experiment flag (default OFF; the app is unchanged when unset). BUSPULSE_LIVE2=1 turns on the "live v2" blend:
+#   BUSPULSE_LIVE_WIN / _K / _DECAY   window (s), shrink K, fade (s)            (defaults: config values)
+#   BUSPULSE_LIVE_LOG=1               work in log(observed / historical) space instead of raw seconds
+#   BUSPULSE_LIVE_CITY=1              city-wide slowdown factor for stretches with no own recent observations
+#   BUSPULSE_LIVE_CITY_WIN / _CITY_K  its window (s, default 1200) and shrink K (default 30)
+#   BUSPULSE_LIVE_WARMUP              ignore live for this many s after the feed's first observation (default 0)
+LIVE2 = os.environ.get("BUSPULSE_LIVE2", "0") not in ("", "0")
+
+
 class LiveFeed:
     def __init__(self, tt, seg: pd.DataFrame | None, label: str = "replay", arrays: dict | None = None):
         self.tt = tt
@@ -32,6 +50,102 @@ class LiveFeed:
             arrays = self.build_arrays(tt, seg)
         self.t, self.pi, self.run = arrays["t"], arrays["pi"], arrays["run"]
         self._cache: dict[int, dict[int, tuple[float, int]]] = {}
+        self.v2 = LIVE2
+        self.win = _envf("BUSPULSE_LIVE_WIN", config.LIVE_WINDOW_S)
+        self.k = _envf("BUSPULSE_LIVE_K", config.LIVE_K)
+        self.decay = _envf("BUSPULSE_LIVE_DECAY", config.LIVE_DECAY_S)
+        self.logmode = _envf("BUSPULSE_LIVE_LOG", 0) > 0
+        self.city = _envf("BUSPULSE_LIVE_CITY", 0) > 0
+        self.city_win = _envf("BUSPULSE_LIVE_CITY_WIN", 1200)
+        self.city_k = _envf("BUSPULSE_LIVE_CITY_K", 30)
+        self.warmup = _envf("BUSPULSE_LIVE_WARMUP", 0)
+        self.dt: int | None = None          # day type of the feed day (needed for log-ratio / city modes)
+        self._lr = None
+        self._cache2: dict[int, tuple[dict, float, int]] = {}
+
+    # ---------------- live v2 (experiment, BUSPULSE_LIVE2=1) ----------------
+    def _logratio(self) -> np.ndarray:
+        """log(observed run / historical run of that stretch at the observation's hour), NaN when unusable."""
+        if self._lr is None:
+            dt = self.dt
+            if dt is None:
+                import datetime as _d
+                today = (_d.datetime.utcnow() + _d.timedelta(seconds=config.IST_OFFSET_S)).strftime("%Y-%m-%d")
+                dt = self.dt = config.daytype_of(today)
+            h = (self.t // 3600).astype(np.int64) % 24
+            hist = np.asarray(self.tt.RUN)[self.pi, dt, h].astype(np.float64)
+            with np.errstate(divide="ignore", invalid="ignore"):
+                lr = np.log(self.run.astype(np.float64) / hist)
+            lr[~np.isfinite(lr) | (hist <= 0) | (self.run <= 0)] = np.nan
+            self._lr = np.clip(lr, -1.5, 1.5)
+        return self._lr
+
+    def snapshot2(self, now: float) -> tuple[dict, float, int]:
+        """({pi: (median log-ratio or median run, n)}, city log-ratio, city n) for the window before now."""
+        key = int(now // 60)
+        c = self._cache2.get(key)
+        if c is not None:
+            return c
+        snap: dict = {}
+        if self.logmode:
+            lr = self._logratio()
+            a = np.searchsorted(self.t, now - self.win)
+            b = np.searchsorted(self.t, now, side="right")
+            if b > a:
+                pi, x = self.pi[a:b], lr[a:b]
+                ok = ~np.isnan(x)
+                pi, x = pi[ok], x[ok]
+                if len(pi):
+                    o = np.lexsort((x, pi))
+                    pi, x = pi[o], x[o]
+                    u, start, cnt = np.unique(pi, return_index=True, return_counts=True)
+                    mid = start + cnt // 2
+                    med = np.where(cnt % 2 == 1, x[mid], (x[mid] + x[np.maximum(mid - 1, start)]) / 2)
+                    snap = {int(p): (float(m), int(n)) for p, m, n in zip(u, med, cnt)}
+        else:
+            a = np.searchsorted(self.t, now - self.win)
+            b = np.searchsorted(self.t, now, side="right")
+            if b > a:
+                pi, run = self.pi[a:b], self.run[a:b]
+                o = np.lexsort((run, pi))
+                pi, run = pi[o], run[o]
+                u, start, cnt = np.unique(pi, return_index=True, return_counts=True)
+                mid = start + cnt // 2
+                med = np.where(cnt % 2 == 1, run[mid], (run[mid] + run[np.maximum(mid - 1, start)]) / 2)
+                snap = {int(p): (float(m), int(n)) for p, m, n in zip(u, med, cnt)}
+        clr, cn = 0.0, 0
+        if self.city:
+            lr = self._logratio()
+            a = np.searchsorted(self.t, now - self.city_win)
+            b = np.searchsorted(self.t, now, side="right")
+            x = lr[a:b]
+            x = x[~np.isnan(x)]
+            if len(x):
+                clr, cn = float(np.median(x)), int(len(x))
+        if len(self._cache2) > 2000:
+            self._cache2.clear()
+        self._cache2[key] = c = (snap, clr, cn)
+        return c
+
+    def blend2(self, pi: int, base: float, t: float, now: float) -> float:
+        if self.warmup > 0 and len(self.t) and now < self.t[0] + self.warmup:
+            return base
+        snap, clr, cn = self.snapshot2(now)
+        fade = math.exp(-max(0.0, t - now) / self.decay)
+        lc = cn / (cn + self.city_k) * clr if cn else 0.0
+        s = snap.get(pi)
+        if self.logmode:
+            if s is None:
+                lr = lc
+            else:
+                ws = s[1] / (s[1] + self.k)
+                lr = ws * s[0] + (1 - ws) * lc
+            return base * math.exp(lr * fade)
+        if s is None:
+            return base * math.exp(lc * fade) if cn else base
+        med, n = s
+        w = n / (n + self.k) * fade
+        return w * med + (1 - w) * base
 
     @staticmethod
     def build_arrays(tt, seg: pd.DataFrame) -> dict:
@@ -61,7 +175,9 @@ class LiveFeed:
                 return None
             z = cls.build_arrays(tt, pd.read_parquet(f, columns=["ca", "cb", "arr_b", "run"]))
             _save_cache(cache, sig, z)
-        return cls(tt, None, label=f"replay of {day} Oct", arrays=z)
+        feed = cls(tt, None, label=f"replay of {day} Oct", arrays=z)
+        feed.dt = config.daytype_of(f"{config.YEAR:04d}-{config.MONTH:02d}-{day:02d}")
+        return feed
 
     def snapshot(self, now: float) -> dict[int, tuple[float, int]]:
         key = int(now // 60)
@@ -85,6 +201,8 @@ class LiveFeed:
         return snap
 
     def blend(self, pi: int, base: float, t: float, now: float) -> float:
+        if self.v2:
+            return self.blend2(pi, base, t, now)
         s = self.snapshot(now).get(pi)
         if s is None:
             return base

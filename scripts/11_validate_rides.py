@@ -83,7 +83,8 @@ def main():
         "timetable_MAPE": score(x, "timetable")["MAPE_%"], "model_MAPE": score(x, "model")["MAPE_%"]}))
     cover = []
     if cal:
-        q = np.array([cal["by_bucket"].get(bucket_of(h), cal["all"]) for h in rides.hour])
+        hrs = rides.board_hour if config.CALIB_BOARD_HOUR else rides.hour     # U5 flag (default: requested hour)
+        q = np.array([cal["by_bucket"].get(bucket_of(h), cal["all"]) for h in hrs])
         q = q / q[:, 2:3]
         ratio = (rides.actual / rides.model).to_numpy()
         cover = ["", "## Is the range honest?\n",

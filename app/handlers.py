@@ -25,6 +25,9 @@ except ImportError:  # same optional-dependency fallback as planner.search_stops
             return 100 * difflib.SequenceMatcher(None, " ".join(sorted(a.split())), " ".join(sorted(b.split()))).ratio()
 
 _LATLON = re.compile(r"^\s*-?\d+(?:\.\d+)?\s*,\s*-?\d+(?:\.\d+)?\s*$")
+_OTHER_CITIES = {"mumbai", "bombay", "bangalore", "bengaluru", "chennai", "madras", "kolkata", "calcutta", "hyderabad",
+                 "pune", "ahmedabad", "jaipur", "lucknow", "chandigarh", "agra", "kanpur", "patna", "bhopal", "indore",
+                 "surat", "goa", "kochi", "london", "new york", "dubai", "paris"}
 from app.traveltime import TravelTimeModel  # noqa: E402
 
 _state: dict = {}
@@ -100,6 +103,8 @@ def state() -> dict:
             rt.route_names = names
         insights = None
         fi = config.MODEL_DIR / "insights.json"
+        if not fi.exists():                  # a model folder without insights (e.g. data/model_dec): use the shipped one
+            fi = config.MODEL_DIR.parent / "model" / "insights.json"
         if fi.exists():
             insights = json.loads(fi.read_text(encoding="utf-8"))
         _state.update(g=g, tt=tt, planner=Planner(g, tt, crowd), crowd=crowd, live_day=live_day, rt=rt, vehicles=vehicles,
@@ -131,6 +136,10 @@ def journeys(frm: str, to: str, depart: str | None = None, mode: str = "fastest"
     try:
         pl = state()["planner"]
         names = {}
+        for side in ("from", "to"):          # another city typed on its own: say so instead of a fuzzy Delhi match
+            if norm_name(frm if side == "from" else to) in _OTHER_CITIES:
+                raise PlanError(f"BusPulse covers Delhi buses only. '{frm if side == 'from' else to}' is outside Delhi.",
+                                "out_of_area")
         for side in ("from", "to"):          # an address that is not (clearly) a stop name → OpenStreetMap
             q = frm if side == "from" else to
             if _LATLON.match(str(q)):
@@ -151,6 +160,11 @@ def journeys(frm: str, to: str, depart: str | None = None, mode: str = "fastest"
         res = pl.plan(frm, to, depart, mode, int(n), bool(live))
         for side, nm in names.items():
             res[side]["name"] = nm
+        if _is_now(depart, t):               # "leave now": the real approaching buses
+            try:
+                _add_next_bus(res, t)
+            except Exception as e:           # a live hiccup must never break planning
+                res.setdefault("warnings", []).append(f"next bus unavailable: {e}")
     except PlanError as e:
         return _err(422 if e.code != "bad_request" else 400, str(e), e.code)
     except (TypeError, ValueError) as e:
@@ -305,6 +319,63 @@ def insights():
     if ins is None:
         return _err(404, "insights not built (run scripts/07_insights.py)", "not_built")
     return 200, ins
+
+
+def _now_vehicles(t: float):
+    """(vehicles, source, IST seconds of day) from the GTFS-RT feed, else the replay day at this time of day."""
+    s = state()
+    sec = int((t + config.IST_OFFSET_S) % 86400)
+    if s.get("rt") is not None:
+        return s["rt"].vehicles(None, 5000), "GTFS-RT feed", sec
+    rv = s.get("vehicles")
+    if rv is None:
+        return [], None, sec
+    return rv.at(sec, None, 5000), rv.label, sec
+
+
+def _is_now(depart: str | None, t: float) -> bool:
+    """No time, or a time within 3 min of the current IST clock (the web page always sends one)."""
+    if not depart:
+        return True
+    try:
+        w = parse_depart(depart)
+    except Exception:
+        return False
+    now = time.gmtime(t + config.IST_OFFSET_S)
+    if w.date().isoformat() != time.strftime("%Y-%m-%d", now):
+        return False
+    d = (w.hour * 3600 + w.minute * 60 + w.second) - (now.tm_hour * 3600 + now.tm_min * 60 + now.tm_sec)
+    return abs(d) <= 180
+
+
+def _add_next_bus(res: dict, t: float):
+    from app.livefeat import annotate_next_bus
+    veh, src, sec = _now_vehicles(t)
+    if not veh:
+        return
+    dt = config.DAYTYPES.index(res["daytype"])
+    annotate_next_bus(state()["planner"], res, veh, dt, sec, src)
+
+
+def live_congestion(min_buses: int = 3, ratio: float = 2.0):
+    """Stretches where several live buses run far below the usual speed for this hour."""
+    from app.livefeat import congestion
+    try:
+        min_buses, ratio = max(1, int(min_buses)), max(1.0, float(ratio))
+    except (TypeError, ValueError):
+        return _err(400, "min_buses must be an integer, ratio a number")
+    s = state()
+    t = time.time()
+    sec = int((t + config.IST_OFFSET_S) % 86400)
+    ist_day = time.strftime("%Y-%m-%d", time.gmtime(t + config.IST_OFFSET_S))
+    dt = config.daytype_of(ist_day)
+    feed = s["tt"].live
+    src = "GTFS-RT feed" if s.get("rt") is not None else getattr(feed, "label", None)
+    segs = congestion(s["tt"], s["g"], feed, dt, sec, min_buses, ratio)
+    return 200, {"mode": "gtfs-rt" if s.get("rt") is not None else ("replay" if feed is not None else "off"),
+                 "source": src, "time": f"{sec // 3600:02d}:{sec % 3600 // 60:02d}",
+                 "rule": f">= {min_buses} buses in the last {config.LIVE_WINDOW_S // 60} min, >= {ratio}x usual time",
+                 "count": len(segs), "segments": segs}
 
 
 def live_vehicles(at: str | None = None, bbox: str | None = None, limit: int = 800):

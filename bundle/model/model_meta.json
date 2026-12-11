@@ -23,13 +23,20 @@
   21,
   22,
   23,
-  24
+  24,
+  25,
+  26,
+  27,
+  28,
+  29,
+  30,
+  31
  ],
- "n_obs": 37337923,
- "outliers_dropped": 188935,
- "segments_with_data": 12837,
+ "n_obs": 48244050,
+ "outliers_dropped": 244422,
+ "segments_with_data": 13022,
  "gtfs_pairs": 14299,
- "pair_coverage_pct": 89.8,
- "seg_hour_cells": 473423,
- "seg_hour_cells_n_ge_5": 317573
+ "pair_coverage_pct": 91.1,
+ "seg_hour_cells": 495519,
+ "seg_hour_cells_n_ge_5": 334977
 }

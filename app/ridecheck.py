@@ -30,8 +30,8 @@ MIN_DETECTION = 0.8        # stop must see ≥ 80 % of the route's buses for an 
 class DayVisits:
     """All GPS stop visits of one day, sorted by (vehicle, time), indexed by (route, cluster)."""
 
-    def __init__(self, day: int):
-        f = config.SEG_DIR / f"visits_{config.day_name(day)}.parquet"
+    def __init__(self, day: int, path=None):
+        f = path or config.SEG_DIR / f"visits_{config.day_name(day)}.parquet"
         d = pd.read_parquet(f).sort_values(["v", "arr"]).reset_index(drop=True)
         self.v = pd.factorize(d.v)[0]
         self.r, self.c = d.r.to_numpy(np.int64), d.c.to_numpy(np.int64)
@@ -178,6 +178,8 @@ def collect_legs(pl, g, days: list[int], n: int, seed: int = 3, live: bool = Tru
                     "wait_timetable": wi.get("timetable_s") if first else np.nan,
                     "wait_source": wi.get("source") if first else None,
                 })
+                if config.CALIB_BOARD_HOUR:                     # U5 flag: boarding hour of this leg
+                    rows[-1]["board_hour"] = int(tb // 3600) % 24
         log(f"day {day}: {len(rows)} legs so far")
     return pd.DataFrame(rows), n_plans
 
@@ -197,7 +199,9 @@ def calibrate_planner(pl, g, days: list[int], n: int = 700) -> dict:
     rides = df.dropna(subset=["actual"])
     rides = rides[rides.actual > 120].copy()
     rides["ratio"] = rides.actual / rides.model
-    rides["b"] = rides.hour.map(bucket_of)
+    # the planner applies the factor by the leg's boarding hour (Planner.ride_k); by default the fit is keyed on
+    # the trip's requested hour, which differs for ~10 % of legs (later legs of a trip)
+    rides["b"] = (rides.board_hour if config.CALIB_BOARD_HOUR else rides.hour).map(bucket_of)
     allq = rides.ratio.quantile(QS).round(3).tolist() if len(rides) else [0.8, 0.9, 1.0, 1.1, 1.2, 1.3]
     ride = {"days": list(days), "n_legs": int(len(rides)), "quantiles": QS, "all": allq, "by_bucket": {}}
     for _, _, name in BUCKETS:

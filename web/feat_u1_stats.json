@@ -1,0 +1,10 @@
+{
+  "ours_mape": 15.2,
+  "google_mape": 31.6,
+  "ours_median": 12.9,
+  "within20_pct": 71,
+  "timetable_mape": 17.8,
+  "n_trips": 97,
+  "days": "Dec 4, 7, 8",
+  "note": "Trained on October GPS only, scored once on December days. Phase 1 wait model (real gaps between buses)."
+}

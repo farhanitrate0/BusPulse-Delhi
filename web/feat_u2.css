@@ -1,0 +1,32 @@
+/* U2 benchmark explorer ("Test us vs Google"). Uses the page's CSS variables only. */
+.tabs button.u2tab{white-space:normal;line-height:1.15}
+#u2 .u2sum{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:6px}
+#u2 .u2stat{background:var(--fill);border-radius:12px;padding:10px 10px 8px;text-align:center}
+#u2 .u2stat b{display:block;font-size:22px;font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums}
+#u2 .u2stat span{font-size:12.5px;color:var(--ink2);font-weight:600}
+#u2 .u2stat.best{background:var(--brandSoft)}
+#u2 .u2stat.best b{color:var(--brandDeep)}
+#u2 .u2search{width:100%;box-sizing:border-box;border:1.5px solid var(--line2);background:var(--card);color:var(--ink);border-radius:12px;padding:10px 12px;font:inherit;font-size:15px}
+#u2 .u2search:focus{outline:2px solid var(--focus);outline-offset:1px}
+#u2 .u2filter{display:flex;align-items:center;gap:8px;margin:10px 0 6px;font-size:14px;color:var(--ink2);cursor:pointer}
+#u2 .u2list{max-height:250px;overflow:auto;border:1px solid var(--line);border-radius:12px}
+#u2 .u2row{display:flex;justify-content:space-between;gap:8px;padding:9px 12px;border-bottom:1px solid var(--line);cursor:pointer;font-size:14px}
+#u2 .u2row:last-child{border-bottom:0}
+#u2 .u2row:hover{background:var(--fill)}
+#u2 .u2row.on{background:var(--brandSoft)}
+#u2 .u2row .u2od{font-weight:600;color:var(--ink)}
+#u2 .u2row .u2meta{color:var(--ink3);font-size:12.5px;white-space:nowrap;text-align:right}
+#u2 .u2tag{display:inline-block;font-size:11px;font-weight:700;color:var(--seat);background:var(--seatBg);border-radius:999px;padding:1px 7px;margin-left:4px}
+#u2 .u2title{font-weight:700;font-size:16px;color:var(--ink);margin-bottom:2px}
+#u2 .u2days{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 4px}
+#u2 .u2days .chip{padding:5px 11px;font-size:13.5px}
+#u2 .u2bars{margin-top:10px}
+#u2 .u2bar{display:grid;grid-template-columns:96px 1fr 92px;align-items:center;gap:8px;margin:7px 0;font-size:14px}
+#u2 .u2bar .u2lab{color:var(--ink2);font-weight:600}
+#u2 .u2bar .u2track{background:var(--fill);border-radius:8px;height:22px;overflow:hidden}
+#u2 .u2bar .u2fill{height:100%;border-radius:8px;display:flex;align-items:center;justify-content:flex-end;padding-right:7px;box-sizing:border-box;color:#fff;font-weight:700;font-size:12.5px;min-width:42px;font-variant-numeric:tabular-nums}
+#u2 .u2bar .u2err{font-weight:700;font-size:13px;text-align:right;font-variant-numeric:tabular-nums}
+#u2 .u2err.good{color:var(--seat)} #u2 .u2err.mid{color:var(--stand)} #u2 .u2err.bad{color:var(--crowd)}
+#u2 .u2go{margin-top:12px;width:100%;border:0;border-radius:12px;padding:11px;background:var(--brand);color:#fff;font:inherit;font-weight:700;font-size:15px;cursor:pointer}
+#u2 .u2go:hover{background:var(--brand2)}
+#u2 .u2note{font-size:13px;color:var(--ink2);margin-top:8px}
