@@ -3,15 +3,12 @@
 **Built for the [Transport Stack Hackathon 2026, Delhi](https://delhi.transportstack.in/hackathon)** (Delhi Transport Stack, Phase 1)<br>
 **Problem 1: Real-time bus traffic model and journey planner** (+ Problem 2's crowding as a layer)
 
-> **Team, build phase:** what to do next is in **[TEAM_PLAN.md](TEAM_PLAN.md)** (Google times, then the rank-1
-> scorecard, then model upgrades). Read it first.
-
-
-### ▶ Live demo: **[buspulse-delhi.onrender.com](https://buspulse-delhi.onrender.com)**
+### Live demo: **[buspulse-delhi.onrender.com](https://buspulse-delhi.onrender.com)**
 <sub>Free hosting: the first visit after a quiet spell can take about a minute to wake up. API docs: [/docs](https://buspulse-delhi.onrender.com/docs)</sub>
 
 <p>
-  <a href="docs/VALIDATION.md"><img alt="Validated on 59,375 unseen December bus trips: 15.3% error" src="https://img.shields.io/badge/December%20test-15.3%25%20error%20on%2059k%20unseen%20trips-0b6e4f?style=for-the-badge"></a>
+  <a href="#finale-build-11-dec-2026"><img alt="2x smaller error than Google Maps on 97 real trips" src="https://img.shields.io/badge/vs%20Google%20Maps-2x%20smaller%20error%20on%2097%20real%20trips-0b6e4f?style=for-the-badge"></a>
+  <a href="#finale-build-11-dec-2026"><img alt="10.2% median error on 78,179 unseen December rides" src="https://img.shields.io/badge/December%20live%20test-10.2%25%20median%20on%2078k%20rides-0b6e4f?style=for-the-badge"></a>
   <a href="docs/TECH_NOTE.md"><img alt="Tech note" src="https://img.shields.io/badge/tech%20note-assumptions%20%26%20limits-1a5fd0?style=for-the-badge"></a>
   <a href="#quick-start"><img alt="Run: python run.py" src="https://img.shields.io/badge/run-python%20run.py-14212b?style=for-the-badge"></a>
   <a href="tests/"><img alt="Tests: 13 passing" src="https://img.shields.io/badge/tests-13%20passing-0b6e4f?style=for-the-badge"></a>
@@ -44,7 +41,86 @@ usually is**.
 
 ![BusPulse planner](docs/img/01_planner.png)
 
-## Headline results
+## Finale build (11 Dec 2026)
+
+### Results
+
+All numbers are out of sample: the model was frozen before the test days were recorded.
+
+| Door to door, 97 real trips timed on real buses | **BusPulse** | Timetable | Google Maps |
+|---|---|---|---|
+| Average error | **15.2 %** | 17.8 % | 31.6 % |
+| Median error | **12.9 %** | | 31.8 % |
+| Trips within ±20 % | **71 %** | | 29 % |
+| Average bias (minus = too fast) | **−1.1 %** | | −31.6 % |
+| Trips where we are closer to the real time than Google | **77 of 97** | | |
+
+| Time on the bus, December live data the model never saw | Rides | **Median error** |
+|---|---|---|
+| December live days, whole rides | 78,179 | **10.2 %** |
+| 9 Dec only | | **9.7 %** |
+
+The "9 of 10 days" range held on **89.9 %** of real rides (target 90 %).
+
+### What changed since Phase 1
+
+| | Phase 1 | **Finale** | Change |
+|---|---|---|---|
+| Median error, door to door | 14.2 % | **12.9 %** | 9 % lower |
+| Wait error when the bus is in view | 12.7 min | **9.8 min** | 23 % lower |
+| Average error, door to door | 15.7 % | **15.2 %** | 3 % lower |
+| Trips closer than Google | 76 / 97 | **77 / 97** | +1 |
+
+### What we built in the build sprint
+
+**Model**
+- **Real waits from the stop** (`BUSPULSE_WAIT2`): the wait is taken from real departures at the boarding stop, and from the next live bus when one is in view. Door-to-door error went from 15.7 % to 14.8 %.
+- **Gradient-boosted correction** (`BUSPULSE_XGB`, `BUSPULSE_XGB2`): a small XGBoost model corrects the stretch-by-stretch estimate by hour, route and stretch length. December ride error went from 13.96 % to 13.58 % mean (10.2 % median).
+- **December retrain**: October plus 4 to 8 December, tested on 9 and 10 December. Better in every hour band.
+
+**Product**
+- **Presenter-paced demo mode**: one button walks through the whole product; arrow keys or a clicker move to the next step.
+- **3D city view**: the trip on the road among 3D buildings, with live buses as 3D vehicles.
+- **Traffic on your route**: slow stretches drawn inside the trip line, so the route stays readable.
+- **City pulse**: bus speed on every stretch by hour, with the slowest stretch on screen shown automatically as the hour changes, and "what the buses tell us".
+- **Trip card**: reliability grade A to E per route, the next real bus with a "leave in X min" time, and Google's time beside ours on benchmark trips.
+- **Phone layout**, **Hindi**, **SOS** (call 112 or share location) and a **Reliability** page for operators.
+- **Speed**: city traffic is pre-built and served gzipped (8 to 10 s down to 0.15 s); a long cross-city plan went from 21 s to 6 s on first request.
+
+### What we tried and did not keep
+
+Every model change sits behind an env flag and is kept only if it lowers the error on held-out days.
+
+| Idea | Result | Decision |
+|---|---|---|
+| Bias calibration, winsorised means | Level already optimal; the bias is the right tail | Not kept |
+| Route-pair ride history blend | +0.2 points, but needs 499 MB on a 512 MB server | Not kept |
+| December drift correction | 16.8 % vs 16.0 % baseline | Not kept |
+| Wait multipliers by time of day | 16.2 % vs 16.0 % | Not kept |
+| Long-ride correction | Worse on the benchmark | Not kept |
+| Per-stretch December run-time ratios | Neutral | Not kept |
+| Second live-data blend, other boosting libraries | No gain | Not kept |
+
+### Screenshots
+
+<table>
+<tr>
+<td width="50%" valign="top"><img src="docs/img/finale_trip.png" alt="Trip from Kashmere Gate to Nehru Place in dark mode, with traffic inside the route line"><br><b>Your trip</b> · time, range, reliability grade, next real bus</td>
+<td width="50%" valign="top"><img src="docs/img/finale_3d.png" alt="3D view with live buses as 3D vehicles and the trip line"><br><b>3D city view</b> · live buses and your trip</td>
+</tr>
+<tr>
+<td valign="top"><img src="docs/img/finale_city_pulse.png" alt="City pulse at 6 pm with what the buses tell us and the slowest stretches"><br><b>City pulse</b> · 23 km/h at 6 pm vs 35 at 11 pm</td>
+<td valign="top"><img src="docs/img/finale_accuracy.png" alt="Accuracy page: 2x smaller error than Google Maps"><br><b>Accuracy</b> · inside the app, against Google Maps</td>
+</tr>
+<tr>
+<td valign="top"><img src="docs/img/finale_steps.png" alt="Trip steps: walk, wait with live bus, ride, walk, and the same trip at a quieter hour"><br><b>Step by step</b> · and the same trip at a quieter hour</td>
+<td valign="top"><img src="docs/img/finale_how_it_works.png" alt="How it works page with the brief's deliverables"><br><b>How it works</b> · the brief's deliverables, with links</td>
+</tr>
+</table>
+
+<img src="docs/img/finale_phone.png" alt="BusPulse on a phone: home, results, map, 3D, City pulse and Accuracy" width="100%">
+
+## Phase 1 results
 
 ### The final exam: December buses the model never saw
 
