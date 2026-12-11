@@ -117,11 +117,24 @@ def _traffic_gz(daytype: str, hour: int):
     key = (daytype, hour)
     hit = _TRAFFIC_CACHE.get(key)
     if hit is None:
-        code, body = H.traffic(daytype, hour)
-        if code != 200:
-            return code, body
-        import gzip as _gz, json as _json
-        hit = _gz.compress(_json.dumps(body, separators=(",", ":")).encode(), 6)   # compressed once
+        # also kept on disk (temp folder, one per model folder), so a restart does not rebuild all 72 maps
+        import hashlib as _hl, tempfile as _tf
+        from pathlib import Path as _P
+        tag = _hl.md5(str(H.config.MODEL_DIR.resolve()).encode()).hexdigest()[:10]
+        f = _P(_tf.gettempdir()) / "buspulse_traffic" / f"{tag}_{daytype}_{hour}.json.gz"
+        if f.exists():
+            hit = f.read_bytes()
+        else:
+            code, body = H.traffic(daytype, hour)
+            if code != 200:
+                return code, body
+            import gzip as _gz, json as _json
+            hit = _gz.compress(_json.dumps(body, separators=(",", ":")).encode(), 6)   # compressed once
+            try:
+                f.parent.mkdir(parents=True, exist_ok=True)
+                f.write_bytes(hit)
+            except OSError:
+                pass
         _TRAFFIC_CACHE[key] = hit
     return hit
 
@@ -130,12 +143,13 @@ def _traffic_gz(daytype: str, hour: int):
 def _warm_traffic():
     import threading
     def run():
-        for dt in H.config.DAYTYPES:
-            for h in range(24):
+        # weekday first, starting at the demo hours, so the City pulse slider is instant soonest
+        for dt in ("weekday", "saturday", "sunday"):
+            for h in [7, 9, 11, 13, 15, 17, 18, 19] + [x for x in range(24) if x not in (7, 9, 11, 13, 15, 17, 18, 19)]:
                 try:
                     _traffic_gz(dt, h)
-                except Exception:
-                    return
+                except Exception as e:
+                    print(f"[traffic warm] {dt} {h}: {e}")
     threading.Thread(target=run, daemon=True).start()
 
 

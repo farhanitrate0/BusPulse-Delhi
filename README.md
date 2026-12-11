@@ -1,7 +1,7 @@
 # BusPulse Delhi: bus times from real buses on the road
 
-**Built for the [Transport Stack Hackathon 2026, Delhi](https://delhi.transportstack.in/hackathon)** (Delhi Transport Stack, Phase 1)<br>
-**Problem 1: Real-time bus traffic model and journey planner** (+ Problem 2's crowding as a layer)
+**Built for the [Transport Stack Hackathon 2026, Delhi](https://delhi.transportstack.in/hackathon)** (Delhi Transport Stack), shortlisted for the finale<br>
+**Problem 1: Real-time bus traffic model and journey planner**, with ticket-based crowding shown on every trip
 
 ### Live demo: **[buspulse-delhi.onrender.com](https://buspulse-delhi.onrender.com)**
 <sub>Free hosting: the first visit after a quiet spell can take about a minute to wake up. API docs: [/docs](https://buspulse-delhi.onrender.com/docs)</sub>
@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/img/hero.png" alt="BusPulse Delhi: bus times from real buses on the road. The journey planner on desktop and on a phone." width="100%">
+  <img src="docs/img/finale_3d.png" alt="BusPulse Delhi: a planned trip in the 3D city view, with live buses as 3D vehicles" width="100%">
 </p>
 
 > **6 pm, bus 507, Okhla Extension → Lajpat Nagar.** The timetable says **23 min**, Google Maps **28**.
@@ -24,22 +24,20 @@
 > **What it is:** a bus journey planner for Delhi whose travel times come from real bus GPS, not the timetable.
 > It gives a time range you can plan around, realistic waits, how full the bus usually is, and a Hindi toggle.
 
-**[Screenshots](#screenshots) · [Validation](docs/VALIDATION.md) · [How it works](#how-it-works) · [API](#api) · [Tech note](docs/TECH_NOTE.md) · [Proposal (PDF)](docs/BusPulse_Proposal.pdf) · [Demo video (MP4)](docs/BusPulse_demo.mp4) · [Who rides Delhi's buses](docs/USER_RESEARCH.md) · [Limits](#limits-honestly)**
+**[Screenshots](#screenshots) · [Validation](docs/VALIDATION.md) · [How it works](#how-it-works) · [API](#api) · [Tech note](docs/TECH_NOTE.md) · [Proposal (PDF)](docs/BusPulse_Proposal.pdf) · [Demo video (MP4)](docs/BusPulse_demo_v2.mp4) · [Who rides Delhi's buses](docs/USER_RESEARCH.md) · [Limits](#limits-honestly)**
 
 <p align="center">
-  <img src="docs/img/demo.gif" alt="30-second walkthrough: typing Kashmere Gate, planning to Nehru Place, the journey card and its steps, the same trip in Hindi, City traffic at 6 pm, the Accuracy tab, the 3D view and live buses on the map" width="100%">
-  <br><sub><b>30 s walkthrough</b> · search → plan → journey steps → हिंदी → City traffic → Accuracy → 3D → live buses (the real app, recorded screen by screen)</sub>
+  <img src="docs/img/demo_v2.gif" alt="Walkthrough of the app: planning a trip, the trip card and its steps, Hindi, City pulse, the Accuracy page, the 3D view and live buses on the map" width="100%">
+  <br><sub><b>Walkthrough</b> · Plan → trip card and steps → हिंदी → City pulse → Accuracy → 3D → live buses (the real app)</sub>
 </p>
 
-Local: `pip install -r requirements.txt && python run.py` → http://localhost:8000
+Local: `pip install -r requirements.txt` then `python run.py` → http://localhost:8000 (API docs at http://localhost:8000/docs)
 
 Delhi's buses are moving traffic sensors. BusPulse turns **31 days of bus GPS (124 GB, 913 M position fixes)**
 into a model of how long a bus really takes on every stretch between two stops, at every hour of a weekday,
 Saturday and Sunday. Then it plans bus journeys on that model: walk, board, ride, change, walk, with a **reliability range
 that holds on real trips**, **realistic waits**, the **same trip at a quieter hour**, and **how full the bus
-usually is**.
-
-![BusPulse planner](docs/img/01_planner.png)
+usually is**. The app has four pages: **Plan**, **City pulse**, **Accuracy** and **How it works**.
 
 ## Finale build (11 Dec 2026)
 
@@ -122,7 +120,10 @@ Every model change sits behind an env flag and is kept only if it lowers the err
 
 ## Phase 1 results
 
-### The final exam: December buses the model never saw
+These are the results of earlier models (Phase 1 submission, model v5, and the interim model v6), kept for the record.
+The current numbers are in [Finale build](#finale-build-11-dec-2026).
+
+### Interim December test (model v6, 3 to 6 Dec)
 
 Model v6 (trained on all of October 2026) tested on **59,375 real December bus trips** (3 to 6 Dec, recorded live
 from the Transport Stack feed). Every number is out of sample.
@@ -190,7 +191,7 @@ buses 53 (median of 7). Details and where we lose: [docs/VALIDATION.md §3](docs
 <tr>
 <td valign="top"><img src="docs/img/icons/crowd.svg" width="40" alt=""><br><b>How full the bus is</b><br><sub>Seats / standing / crowded per leg from 2.56 M e-tickets, and "leave 15 min later for a seat".</sub></td>
 <td valign="top"><img src="docs/img/icons/live.svg" width="40" alt=""><br><b>Live + historical</b><br><sub>GTFS-RT connector with the same stop-visit code as the pipeline; the demo replays the held-out Tuesday.</sub></td>
-<td valign="top"><img src="docs/img/icons/traffic.svg" width="40" alt=""><br><b>City traffic for operators</b><br><sub>Bus speed on every stretch by hour, slowest stretches, timetable vs reality by route.</sub></td>
+<td valign="top"><img src="docs/img/icons/traffic.svg" width="40" alt=""><br><b>City pulse for operators</b><br><sub>Bus speed on every stretch by hour, slowest stretches, timetable vs reality by route.</sub></td>
 <td valign="top"><img src="docs/img/icons/rider.svg" width="40" alt=""><br><b>For every rider</b><br><sub>Big type, icons, one answer first, one-tap examples, English · हिंदी, works on phones.</sub></td>
 </tr>
 </table>
@@ -213,30 +214,25 @@ buses 53 (median of 7). Details and where we lose: [docs/VALIDATION.md §3](docs
   appear on the map as vehicles, like a ride-hailing app ("425 · 2 buses · nearest 2.4 km").
 * **Crowding** (seats / standing / crowded) per leg from 2.56 M e-tickets; **Fastest / Balanced / A seat** toggle;
   "leave 15 min later for a seat".
-* **City traffic tab** for operators: bus speed on every stretch by hour, slowest stretches at 6 pm vs 11 pm,
-  timetable vs reality by route.
+* **City pulse page** for operators: bus speed on every stretch by hour, slowest stretches at 6 pm vs 11 pm,
+  timetable vs reality by route, and "what the buses tell us".
+* **Accuracy page** (our error against real buses and Google Maps, inside the app) and a **How it works** page
+  that maps each deliverable of the brief to the app.
 * Simple UI for everyday riders: big type, icons, one answer first, one-tap examples, **Hindi toggle**, works on
   phones.
 
-## Screenshots
+## More screenshots
 
-<img src="docs/img/live_buses.gif" alt="Live buses layer, animated: buses gliding through Connaught Place, ITO and Mandi House with their headings; 10 seconds recorded from the app" width="100%">
+<img src="docs/img/live_buses_v2.gif" alt="Live buses layer, animated: buses gliding through Connaught Place, ITO and Mandi House with their headings; 10 seconds recorded from the app" width="100%">
 
 **Live buses** · every bus on the road, gliding along its route with heading and route number (`/live/vehicles`:
 the GTFS-RT feed when connected, otherwise the held-out Tuesday at today's clock time).
 
-<table>
-<tr>
-<td width="50%" valign="top"><img src="docs/img/04_accuracy.png" alt="Accuracy tab: held-out validation shown inside the app"><br><b>Accuracy tab</b> · the held-out validation, inside the app</td>
-<td width="50%" valign="top"><img src="docs/img/03_city_traffic.png" alt="City traffic at 6 pm on a weekday"><br><b>City traffic</b> · bus speed on every stretch, weekday 6 pm</td>
-</tr>
-<tr>
-<td valign="top"><img src="docs/img/02_home_hindi.png" alt="Hindi, with the route coloured by crowding"><br><b>हिंदी</b> · the whole app in Hindi; the ride coloured by how full the bus gets</td>
-<td valign="top"><img src="docs/img/07_3d_live.png" alt="3D view: the trip on the road among 3D buildings, with real live buses as 3D vehicles"><br><b>3D + live buses</b> · your route among the buildings, real buses on the road (yours in green)</td>
-</tr>
-</table>
+<img src="docs/img/finale_insights.png" alt="What the buses tell us: city-wide findings from the bus GPS for operators" width="100%">
 
-<img src="docs/img/05_mobile.png" alt="BusPulse on a phone: planning a trip, one clear answer, the Accuracy tab in Hindi" width="100%">
+**What the buses tell us** · city-wide findings from the GPS, for operators and planners.
+
+<img src="docs/img/mobile_v2.png" alt="BusPulse on a phone: planning a trip, one clear answer, the app in Hindi" width="100%">
 
 **On a phone** · map on top, one answer first, the whole app in Hindi.
 
@@ -246,6 +242,9 @@ the GTFS-RT feed when connected, otherwise the held-out Tuesday at today's clock
 pip install -r requirements.txt
 python run.py                      # → http://localhost:8000   (API docs at /docs)
 ```
+
+Docs: **[API](https://buspulse-delhi.onrender.com/docs)** (interactive, also at `/docs` locally) ·
+**[Tech note](docs/TECH_NOTE.md)** (method, assumptions, limits) · **[Validation report](docs/VALIDATION.md)**.
 
 The repo ships compact model files in `bundle/` (about 50 MB; the deploy runs with `BUSPULSE_DATA=bundle`), so the app
 runs without the raw data. To rebuild everything from the raw data:
@@ -374,146 +373,49 @@ whole rides: [RIDE_VALIDATION.md](docs/RIDE_VALIDATION.md), model selection: [EX
 stress: [stress_results.md](docs/stress_results.md)) · crowding checks: [CROWDING_CHECKS.md](docs/CROWDING_CHECKS.md) ·
 operator insights: [INSIGHTS.md](docs/INSIGHTS.md)
 
-## Google Maps benchmark (how to run it)
+## Google Maps benchmark
 
-Problem 1 is judged against observed trips and Google Maps. We never scrape Google Maps. Two ways to get Google's
-times:
+Problem 1 is judged against observed trips and Google Maps. We never scrape Google Maps and used no API key:
+Google's times were looked up by hand, under fixed rules.
 
-> **Decision rule (team, 9 Dec):** we have asked someone for a Google API key. Start Plan B (manual) now so we
-> have a result no matter what. **The moment a key arrives, stop Plan B and switch to Plan A at full size**
-> (keep the manual trips done so far: they are a second, hand-checked sample).
-> Full size for Plan A: **4,500 OD pairs** (`--make-big 4500`), chosen so we are **never billed** (see
-> "No billing, guaranteed" below). Each Google answer has 1 to 3 bus legs, and each leg is checked against every
-> real bus run of that route between those stops over the held-out week, so 4,500 queries should give on the order
-> of **1 lakh (100,000) leg-vs-real-bus comparisons** (an estimate until it runs; lakshay reports 117,933 legs,
-> Promon 378 OD pairs). Without a key, 100-150 manual trips is the realistic size.
-> **The key we may get is borrowed: it must never be billed.** Use `--monthly-cap 3000` and ask the owner to set the
-> daily quota first (exact steps in [TEAM_PLAN.md](TEAM_PLAN.md)).
-> Still to write once data exists: the leg-by-leg scorer (`scripts/22`, reads `data/google_legs.jsonl`, matches each
-> Google leg to our route and stops, and compares Google's scheduled leg time and ours with real GPS runs).
+1. **Collect.** 150 bus-only trips between real bus stops, looked up on Google Maps on Wed 9 Dec, 18:50 to 19:05 IST,
+   then checked a second time with "Depart at" set to the same weekday and time. 148 kept (2 dropped: metro or no bus
+   route). We take the top card, which leaves at the requested time, so its minutes include the wait.
+2. **Compare with reality.** Each trip-day with a real door-to-door time (97) is scored for BusPulse, the timetable
+   and Google Maps. Results: [Finale build](#finale-build-11-dec-2026).
 
-**Plan A, with an API key (4,500 OD pairs, plus every Google bus leg):**
-```
-python scripts/20_google_routes_fetch.py --make-big 4500        # 4,500 OD pairs between real bus stops, 3-20 km
-python scripts/20_google_routes_fetch.py --template data/google_big_template.csv --out data/google_benchmark_big.csv --limit 3
-python scripts/20_google_routes_fetch.py --template data/google_big_template.csv --out data/google_benchmark_big.csv
-python scripts/05_google_compare.py --csv data/google_benchmark_big.csv --out-dir explore/google_big
-```
-Each call is about 0.5 s, so 4,500 calls take about 40 minutes. If it stops, run the same line again: it resumes,
-and trips already fetched are never asked (or paid for) twice.
-Every Google bus leg (line, boarding and alighting stop, scheduled times) also goes to `data/google_legs.jsonl`
-for a leg-by-leg check against real GPS.
-
-**Plan B, no key (by hand, about 30 s a trip, 100-150 trips in about an hour):**
-```
-python scripts/20_google_routes_fetch.py --make-big 4500        # same trip list (no key needed for this step)
-python scripts/21_google_manual_page.py                         # writes data/google_manual.html: open it in Chrome
-```
-The page opens each trip in Google Maps (set Options, then Bus once), you type the minutes and press Enter, and it
-moves to the next trip. It saves in the browser as you go. Press Download CSV, save it as `data/google_benchmark.csv`,
-then: `python scripts/05_google_compare.py --csv data/google_benchmark.csv --out-dir explore/google_manual`.
-Two people can split it: one runs `--n 75`, the other `--start 75 --n 75`; then paste the second CSV's rows under the first.
-
-**Getting the key for Plan A:**
-
-1. Get a key: console.cloud.google.com → new project → enable billing (Google needs it even for free use) →
-   APIs & Services → Library → enable **Routes API** → Credentials → Create API key (restrict it to Routes API).
-2. Put it in a file `.env` at the repo root (gitignored), one line: `GOOGLE_MAPS_API_KEY=your_key`. Never commit it.
-3. Do the 3 safety steps below **before** the first call.
-4. Run the Plan A lines above (the `--limit 3` line first, to check the minutes look sane).
-
-**No billing, guaranteed (do all three before the first call):**
-
-Google gives each billing account a free amount every month, per kind of request: 5,000 (Pro) or 10,000
-(Essentials) requests; India-billed accounts get 35,000 / 70,000. We could not confirm which kind a bus-route
-request counts as, so we plan for the worst case: **at most 4,500 calls in total this month**.
-1. **Hard limit in Google (the real guarantee):** Google Cloud → APIs & Services → Routes API → *Quotas & system
-   limits* → edit **Compute Routes requests per day** and set it to **4,500** (if only a per-minute limit can be
-   edited, set it low, e.g. 60, and rely on step 3 for the total). Run Plan A on **one day** only.
-2. **Budget alert:** Billing → Budgets & alerts → a ₹100 budget with email alerts at 50% and 100%. An alert only
-   warns, it does not stop; step 1 is what stops.
-3. **The script's own cap:** `scripts/20` counts every call in `data/google_calls_count.json` and stops at 4,500 a
-   month (`--monthly-cap` to lower it). Run it on **one PC only**: the counter does not see other PCs.
-
-If the key owner already used the Routes API this month on that billing account, that usage eats the same free
-amount: ask them (or check Billing → Reports) and lower `--monthly-cap` to match. Delete the key after the test.
-
-Google only plans transit for now or later, so each row is asked for the next date with that weekday and time (IST);
-our estimate and the real-bus check use the same weekday and time.
-
-> **9 Dec evening: start with [MASTER_PLAN.md](MASTER_PLAN.md)** (December real-bus result, split of work between the two PCs, how the two Claude sessions talk through `coord/`).
-
-## Google benchmark: manual run result (9 Dec 2026, Plan B)
-
-No API key arrived, so we did Plan B by hand: **150 trips** looked up on Google Maps on Wed 9 Dec, 18:50 to 19:05 IST,
-checked a second time with "Depart at" set to Wed 16 Dec at each trip's own time. **148 kept** (2 dropped: metro or no
-bus route). Data: `docs/google_manual/google_benchmark_manual_clean.csv` (flags version has `metro_used`, `verified`,
-`original_minutes`). Rules used, state them in the slides: Maps bus-only, the **top card** (leaves at the requested
-time, so its minutes include the wait), same weekday and time as the original look-up.
-
-Tools (all in `scripts/`):
-- `21_google_manual_page.py`: collection page. Minutes box takes `1 hr 5 min`; the map opens with Transit and bus-only.
-- `23_google_review_page.py --csv <file>`: verify page. Opens each trip at its own collection time; Enter confirms or
-  changes, Shift+Enter drops. Writes clean and flags CSVs.
-- `05_google_compare.py`: new `--pick earliest` and `--n`; default behaviour unchanged. On Windows run with
-  `PYTHONIOENCODING=utf-8` (the minus sign crashes cp1252).
-
-Result (`docs/google_manual/google_comparison.md`), 148 trips:
-
-| | value |
+| Step | Script |
 |---|---|
-| Ours minus Google, mean | +34.0 min (the gap is mostly our waits, about 32 min) |
-| Median abs. % difference vs Google | 47 %; within 20 % of Google: 7 %; correlation 0.89 |
+| Collection page (opens each trip in Maps, bus only; type the minutes, press Enter) | `scripts/21_google_manual_page.py` |
+| Review page (re-opens each trip; confirm, change or drop) | `scripts/23_google_review_page.py --csv <file>` |
+| Compare BusPulse and Google on the same trips | `scripts/05_google_compare.py --csv <file>` |
+| Door-to-door score on the 97 real trips | `scripts/22_combo97.py` |
+| Optional, with a Routes API key (call cap so it is never billed) | `scripts/20_google_routes_fetch.py` |
 
-Against **real GPS buses** (October Wed 28, only **13 trips** pass: every leg of our route has real rides and measurable
-waits; 95 % intervals by bootstrap over trips):
-
-| door to door | BusPulse | Google Maps | timetable |
-|---|---|---|---|
-| mean abs. error | **10.8 min** (7.0 to 14.8) | 25.8 (18.1 to 34.4) | 11.4 |
-| mean % error | **17.0 %** | 33.5 % | 14.4 % |
-| median % error | **12.9 %** | 35.4 % | 14.4 % |
-| within 20 % | **62 %** | 23 % | 77 % |
-| bias vs real | +2.9 min | **-25.8 min** | |
-
-In-bus time, 19 queries (48 runs): 8.0 min, median 14.3 %. Honest caveats: 13 trips is small (wide intervals); our plain
-timetable does about as well on these 13; the "real" check rides *our* route, not Google's; Google times are
-forecasts for next Wednesday, not live traffic.
-
-**Next (not done yet):** raise the real-check count by scoring against December weekday evenings that have GPS
-(Thu 3, Fri 4, Mon 7, Tue 8 Dec; 9 Dec on this PC stops at 13:00, so it cannot cover 18:50). The extractor exists:
-`python scripts/20_december_test.py extract --dates 2026-12-03 2026-12-04 2026-12-07 2026-12-08` writes
-`data/segments_dec/visits_*.parquet` (only 12-04 is extracted so far); then make `05_google_compare.py` read
-`DayVisits` from `data/segments_dec` for those dates (it uses October day 28 today). Scoring only, never tune on
-7 to 9 Dec. A second manual batch (trips 151 to 300) can be made with
-`python scripts/21_google_manual_page.py --start 150 --n 150 --out data/google_manual_batch2.html`.
+Data and the trip-by-trip table: [docs/google_manual/](docs/google_manual/google_comparison.md).
+On Windows run the scripts with `PYTHONIOENCODING=utf-8`.
 
 ## Limits (honestly)
 
 About 10 % of stretches have no GPS observation and use fallbacks (the app shows how much of each trip is measured);
 waits are expected values, not predictions for a specific bus, and are still ~3 min optimistic on average;
-crowding's absolute scale rests on the 3–4 % e-ticket share. The live GTFS-RT feed was connected on 24 Nov 2026,
-so the live blend has not yet been validated over a full week of live data (the held-out-week numbers use
-the replay). The December test scores the historical model on recorded live positions; December fixes arrive every
-33 s (October about 11 s), and hours where the feed went stale are excluded and stated.
+crowding's absolute scale rests on the 3–4 % e-ticket share. The December tests score the model on live positions
+recorded from the Transport Stack feed; December fixes arrive every 33 s (October about 11 s), and hours where the
+feed went stale are excluded and stated. The Google benchmark is 97 trips: large enough to show a clear gap, small
+enough that the exact percentages carry some uncertainty.
 
 ## Running it as a public service
 
 Docker, one shared live-feed reader, nightly retrain with a held-out check, monitoring, cost and privacy:
 **[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)**.
 
-## Phase 2 readiness
-
-Stretch speeds by hour feed **Problem 4** (traffic-aware EV feeder routes); `/matrix` serves **Problem 3** OD work;
-the ticket → stretch load pipeline extends to metro + bus for **Problem 5**.
-
 ## Repo
 
 ```
 config.py        every assumption in one place        run.py           one-command start
 app/             gtfs · gpsproc · traveltime · live · gtfsrt · calibration · ridecheck · crowding · planner · handlers · api · serve_stdlib
-scripts/         00–11 pipeline steps (each prints its match/drop rates), make_all.ps1
-web/index.html   the map page                         docs/            tech note, validation, deployment
+scripts/         00–11 pipeline, 17–23 road paths, charts, live recorder, December test, Google benchmark
+web/index.html   the app (one page)                   docs/            tech note, validation, deployment
 tests/           synthetic Delhi + end-to-end tests  bundle/          compact model files for deploys
 ```
 
