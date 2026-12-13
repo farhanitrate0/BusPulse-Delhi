@@ -1,7 +1,7 @@
 # BusPulse Delhi: bus times from real buses on the road
 
-**Built for the [Transport Stack Hackathon 2026, Delhi](https://delhi.transportstack.in/hackathon)** (Delhi Transport Stack), shortlisted for the finale<br>
-**Problem 1: Real-time bus traffic model and journey planner**, with ticket-based crowding shown on every trip
+**Winner, Problem 1: Real-time bus traffic model and journey planner**<br>
+[Transport Stack Hackathon 2026, Delhi](https://delhi.transportstack.in/hackathon) (Delhi Transport Stack). Ticket-based crowding is shown on every trip.
 
 ### Live demo: **[buspulse-delhi.onrender.com](https://buspulse-delhi.onrender.com)**
 <sub>Free hosting: the first visit after a quiet spell can take about a minute to wake up. API docs: [/docs](https://buspulse-delhi.onrender.com/docs)</sub>
